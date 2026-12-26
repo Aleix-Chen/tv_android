@@ -147,6 +147,55 @@ class SmbNasClient {
         }
     }
 
+    /**
+     * Automatically enumerates all user-accessible SMB shared folders on a discovered LAN NAS host.
+     * For Guest attempts, tries both [AuthenticationContext.guest] and [AuthenticationContext.anonymous].
+     */
+    suspend fun listServerShares(
+        host: String,
+        port: Int = 445,
+        username: String = "",
+        password: String = "",
+        domain: String = "",
+        isGuest: Boolean = false
+    ): Result<List<DiscoveredSmbShare>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanHost = host.trim()
+            val authCandidates = if (isGuest || username.isBlank()) {
+                listOf(AuthenticationContext.guest(), AuthenticationContext.anonymous())
+            } else {
+                listOf(
+                    AuthenticationContext(
+                        username.trim(),
+                        password.toCharArray(),
+                        domain.ifBlank { null }
+                    )
+                )
+            }
+
+            var lastError: Throwable? = null
+            for (auth in authCandidates) {
+                val conn = sharedSmbClient.connect(cleanHost, port)
+                try {
+                    val sess = conn.authenticate(auth)
+                    try {
+                        val shares = SmbShareEnumerator.enumerateDiskShares(sess, cleanHost)
+                        if (shares.isNotEmpty() || authCandidates.size == 1) {
+                            return@runCatching shares
+                        }
+                    } finally {
+                        runCatching { sess.close() }
+                    }
+                } catch (err: Throwable) {
+                    lastError = err
+                } finally {
+                    runCatching { conn.close() }
+                }
+            }
+            throw (lastError ?: IOException("未能自动列出共享文件夹，请输入 NAS 用户名与密码"))
+        }
+    }
+
     suspend fun listDirectory(
         config: NasServerConfig,
         relativePath: String = config.basePath

@@ -47,7 +47,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.aleix.tvfornas.data.settings.AppSettings
 import com.aleix.tvfornas.data.settings.AppSettingsRepository
 import com.aleix.tvfornas.data.settings.DecoderPriority
-import com.aleix.tvfornas.player.DolbyCapabilityDetector
+import com.aleix.tvfornas.data.settings.LibraryViewMode
+import com.aleix.tvfornas.data.settings.TopShelfMode
 import com.aleix.tvfornas.ui.components.FormatBadgePill
 import com.aleix.tvfornas.ui.components.TvFocusButton
 import com.aleix.tvfornas.ui.components.TvSettingRow
@@ -56,8 +57,8 @@ import kotlinx.coroutines.launch
 
 private enum class EditingApiKeyField(val title: String, val hint: String) {
     TMDB(
-        title = "配置 TMDB API Key / Read Access Token",
-        hint = "支持 32 位 v3 API Key 或 eyJ 开头的 v4 Bearer Token，用于海报墙中文刮削"
+        title = "配置 TMDB API Key / Read Access Token（可选增强）",
+        hint = "豆瓣评分与中文海报已支持免密钥自动刮削；配置 TMDB v3 Key 或 eyJ 开头的 v4 Token 可额外获取 4K 原画背景与剧集单集剧照"
     ),
     ASSRT(
         title = "配置射手网 (Assrt.net) API Token",
@@ -74,6 +75,7 @@ fun SettingsScreen(
     settings: AppSettings,
     capabilities: com.aleix.tvfornas.player.DeviceMediaCapabilities,
     onRefreshCapabilities: () -> Unit,
+    onClearContinueWatching: () -> Unit = {},
     settingsRepository: AppSettingsRepository,
     entryFocusRequester: FocusRequester,
     topBarFocusRequester: FocusRequester
@@ -81,6 +83,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     var editingField by remember { mutableStateOf<EditingApiKeyField?>(null) }
+    var historyClearedNotice by remember { mutableStateOf(false) }
 
     val fontSizes = remember { listOf(20f, 24f, 28f, 34f) }
 
@@ -153,6 +156,124 @@ fun SettingsScreen(
                     text = "硬件解码器：DV=${capabilities.hardwareDolbyVisionDecoders.ifEmpty { listOf("无 (启用 HEVC HDR10 兼容回退)") }.joinToString()} | HEVC=${capabilities.hardwareHevcDecoders.ifEmpty { listOf("FFmpeg 软解") }.joinToString()} | AV1=${capabilities.hardwareAv1Decoders.ifEmpty { listOf("FFmpeg/系统软解") }.joinToString()}",
                     color = InfuseColors.TextSecondary,
                     fontSize = 12.sp
+                )
+            }
+        }
+
+        // 1.5 Infuse Media Shelf & Browsing Display Details (Top Shelf, List/Grid, Spoilers, Filename, Fanart)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = InfuseColors.SurfaceDark,
+            border = BorderStroke(1.dp, InfuseColors.BorderSubtle)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Infuse 媒体架与浏览展示细节（按确定键切换）",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                TvSettingRow(
+                    title = "顶部媒体架 (Top Shelf) 展示模式",
+                    subtitle = settings.topShelfMode.description,
+                    valueLabel = settings.topShelfMode.label,
+                    isHighlightedValue = settings.topShelfMode != TopShelfMode.HIDDEN,
+                    onClick = {
+                        val entries = TopShelfMode.entries
+                        val next = entries[(entries.indexOf(settings.topShelfMode) + 1) % entries.size]
+                        scope.launch { settingsRepository.updateTopShelfMode(next) }
+                    }
+                )
+
+                TvSettingRow(
+                    title = "媒体库浏览视图",
+                    subtitle = "在默认海报网格 (Grid) 与带实时海报预览的清单视图 (List View) 之间切换",
+                    valueLabel = settings.libraryViewMode.label,
+                    isHighlightedValue = settings.libraryViewMode == LibraryViewMode.GRID,
+                    onClick = {
+                        val next = if (settings.libraryViewMode == LibraryViewMode.GRID) {
+                            LibraryViewMode.LIST
+                        } else {
+                            LibraryViewMode.GRID
+                        }
+                        scope.launch { settingsRepository.updateLibraryViewMode(next) }
+                    }
+                )
+
+                TvSettingRow(
+                    title = "海报下方显示标题与评分",
+                    subtitle = "关闭后网格仅展示纯净封面海报，聚焦时可在顶部媒体架查看片名",
+                    valueLabel = if (settings.showPosterTitles) "显示" else "隐藏",
+                    isHighlightedValue = settings.showPosterTitles,
+                    onClick = {
+                        scope.launch { settingsRepository.updateShowPosterTitles(!settings.showPosterTitles) }
+                    }
+                )
+
+                TvSettingRow(
+                    title = "使用完整原始文件名",
+                    subtitle = "开启后显示 NAS 原始文件名代替豆瓣/TMDB 刮削中文译名",
+                    valueLabel = if (settings.useFullFileName) "完整文件名" else "刮削片名",
+                    isHighlightedValue = settings.useFullFileName,
+                    onClick = {
+                        scope.launch { settingsRepository.updateUseFullFileName(!settings.useFullFileName) }
+                    }
+                )
+
+                TvSettingRow(
+                    title = "显示文件扩展名 (.mkv / .mp4)",
+                    subtitle = "在片名或文件名末尾附加容器格式扩展名后缀",
+                    valueLabel = if (settings.showFileExtension) "显示" else "隐藏",
+                    isHighlightedValue = settings.showFileExtension,
+                    onClick = {
+                        scope.launch { settingsRepository.updateShowFileExtension(!settings.showFileExtension) }
+                    }
+                )
+
+                TvSettingRow(
+                    title = "已观看与未看集数指示器",
+                    subtitle = "在海报右上角显示 Infuse 琥珀色未看圆点、剧集未看集数角标与已看勾选",
+                    valueLabel = if (settings.showWatchedIndicators) "已开启" else "已关闭",
+                    isHighlightedValue = settings.showWatchedIndicators,
+                    onClick = {
+                        scope.launch { settingsRepository.updateShowWatchedIndicators(!settings.showWatchedIndicators) }
+                    }
+                )
+
+                TvSettingRow(
+                    title = "未观看剧集防剧透模糊（隐藏破坏者）",
+                    subtitle = "自动对未观看单集的预览剧照进行毛玻璃模糊并隐藏含剧透的单集剧情简介",
+                    valueLabel = if (settings.hideSpoilers) "已开启" else "已关闭",
+                    isHighlightedValue = settings.hideSpoilers,
+                    onClick = {
+                        scope.launch { settingsRepository.updateHideSpoilers(!settings.hideSpoilers) }
+                    }
+                )
+
+                TvSettingRow(
+                    title = "网格浏览背景扇形大图 (Fanart)",
+                    subtitle = "移动焦点浏览海报时，在背景渐显影片 16:9 剧照扇形大图（低内存设备可关闭进一步提速）",
+                    valueLabel = if (settings.showGridFanart) "已开启" else "已关闭",
+                    isHighlightedValue = settings.showGridFanart,
+                    onClick = {
+                        scope.launch { settingsRepository.updateShowGridFanart(!settings.showGridFanart) }
+                    }
+                )
+
+                TvSettingRow(
+                    title = "清理「最近观看 / 下一个清单」播放记录",
+                    subtitle = "清空所有未看完影片的断点续播列表（不会删除 NAS 文件或已刮削海报）",
+                    valueLabel = if (historyClearedNotice) "已清理完成" else "点击清理",
+                    isHighlightedValue = historyClearedNotice,
+                    onClick = {
+                        onClearContinueWatching()
+                        historyClearedNotice = true
+                    }
                 )
             }
         }

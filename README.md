@@ -1,27 +1,27 @@
 # tv_for_nas
 
-面向 **Android TV** 的家庭影院级 NAS 视频播放器，界面与交互参考 macOS / Apple TV 上的 **Infuse** 设计，支持局域网 **SMB v2/v3** 高码率蓝光原盘流式直连、**TMDB 海报墙自动刮削**、**4K 杜比视界 (Dolby Vision) / 杜比全景声 (Dolby Atmos) 硬件直通 + 内置 FFmpeg 全格式软解兜底**，以及 **射手网 (Assrt) + OpenSubtitles 双源在线字幕搜索**。
+面向 **Android TV** 的家庭影院级 NAS 视频播放器，界面与交互参考 macOS / Apple TV 上的 **Infuse** 设计，支持 **局域网共享网盘 (NAS) 免输入自动发现与共享目录枚举**、**豆瓣评分与中文海报免密钥自动刮削**、**SMB v2/v3** 高码率蓝光原盘流式直连、**4K 杜比视界 (Dolby Vision) / 杜比全景声 (Dolby Atmos) 硬件直通 + 内置 FFmpeg 全格式软解兜底**，以及 **射手网 (Assrt) + OpenSubtitles 双源在线字幕搜索**。
 
 ---
 
 ## 核心特性
 
-1. **Infuse 风格 10-Foot 电视大屏交互 (`Compose for TV`)**
-   - 遥控器焦点移动时全屏动态渐变切换电影 4K 背景画报（Hero Backdrop Crossfade）
-   - 「继续观看」断点续播横卡、「4K 杜比视界与高动态典藏」专区、电影/剧集海报墙
-   - 自动从文件名提取并展示 `4K`、`Dolby Vision`、`HDR10+`、`Dolby Atmos`、`TrueHD`、`DTS-HD`、`HEVC`、`REMUX` 技术标签
-   - 内置一键加载 **开源 4K / HD 测试演示片源**，无需先配置 NAS 即可在电视上直接测试完整播控与字幕流程
+1. **Infuse 风格媒体架与影视海报库 (`Compose for TV` + 32 位低内存电视专项流畅度优化)**
+   - **顶部媒体架 (Top Shelf)**：支持切换「最近观看 / 下一个清单」、「最近新增」或「精简隐藏」
+   - **多维分类与双视图**：内置 **媒体架 / 电影 / 剧集（自动按季集聚合） / 合集 / 下一个清单**，默认 5 列海报网格，支持一键切换带右侧实时海报详情预览的 **清单视图 (List View)**
+   - **免密钥豆瓣自动刮削**：入库或浏览时自动拉取 **豆瓣评分、评价人数、高清中文海报、16:9 剧照扇形背景图 (Fanart)、剧情简介与导演/主演圆形头像**（同时兼容可选 TMDB API 增强与手动校准豆瓣条目）
+   - **Infuse 浏览细节开关**：可自由开关海报下方标题、完整原始文件名、文件扩展名 (`.mkv`/`.mp4`)、琥珀色未观看圆点/未看集数指示器、背景扇形大图，以及 **未观看剧集防剧透毛玻璃模糊（隐藏破坏者）**
+   - **剧集季/集选集与自动连播**：详情页展示完整季/集剧照条，单集播完自动倒计时连播下一集，并在返回详情页与「下一个清单」时自动高亮下一集
 
-2. **4K 杜比视界 / 全景声 + 多格式兼容播放内核 (`Media3 ExoPlayer 1.8 + FFmpeg Native Extension`)**
+2. **局域网共享网盘 (NAS) 自动搜索与一键挂载 (`mDNS + WS-Discovery + NetBIOS + SMB srvsvc RPC`)**
+   - **免输 IP 自动发现**：并发结合 Android `NsdManager` (`_smb._tcp.` / `_webdav._tcp.`)、Windows/Linux `WS-Discovery` 组播、局域网 `/24` 网段高速异步探测与 `NetBIOS (NBSTAT)` 主机名解析，自动识别群晖、飞牛 fnOS、威联通、极空间、绿联、TrueNAS、路由器网盘与 Windows/macOS 共享
+   - **免输目录名自动列出共享文件夹**：内置轻量级 `MS-SRVS (\pipe\srvsvc NetrShareEnum)` 协议解析与常用媒体目录探测，点击发现的 NAS 即可直接列出所有共享文件夹，一键挂载并自动刮削至海报墙
+
+3. **4K 杜比视界 / 全景声 + 多格式兼容播放内核 (`Media3 ExoPlayer 1.8 + FFmpeg Native Extension`)**
    - **硬解优先点亮电视原生杜比**：优先调用电视 SoC 硬件 `MediaCodec` 触发电视原生 **Dolby Vision / HDR10 / HLG** 显示管线
    - **杜比视界 Profile 7/8 自动兼容回退**：当部分电视缺乏特定杜比视界 Profile 硬解器时，自动平滑回退至硬件 `HEVC Main10 HDR10` 基础层解码，避免黑屏报错
-   - **HDMI eARC 音频源码直通 + FFmpeg 多声道软解兜底**：支持向回音壁/功放源码直通 `Dolby Atmos (E-AC-3 JOC)`、`Dolby TrueHD`、`DTS-HD`；若使用电视自带扬声器不支持 DTS/TrueHD，内置 `libffmpeg`（支持 `arm64-v8a` / `armeabi-v7a` / `x86` / `x86_64`）自动软解输出 PCM，杜绝“有画无声”
-   - **24p 自动帧率匹配** 与 **实时音画链路诊断面板（Nerd Stats）**
-
-3. **局域网 SMB v2/v3 随机寻址流式引擎 (`SMBJ` + 自定义 `SmbMedia3DataSource`)**
-   - 适配群晖、飞牛 fnOS、威联通、极空间、Unraid、Windows 共享等 SMB v2/v3 存储
-   - 支持字节级随机偏移读取（Random-Access Byte-Range Seeking），数十 GB 的 4K Remux `MKV`/`MP4` 秒开与丝滑快进快退
-   - 自动过滤 `@eaDir`、`.DS_Store`、`#recycle` 等 NAS 系统杂项目录，并支持 HTTP/Alist 直链测试
+   - **HDMI eARC 音频源码直通 + FFmpeg 多声道软解兜底**：支持向回音壁/功放源码直通 `Dolby Atmos (E-AC-3 JOC)`、`Dolby TrueHD`、`DTS-HD`；若使用电视自带扬声器不支持 DTS/TrueHD，内置 `libffmpeg` 自动软解输出 PCM，杜绝“有画无声”
+   - **24p 自动帧率匹配**、**SMB 会话连接池 + 512KB 内存预读缓冲** 与 **实时音画链路诊断面板（Nerd Stats）**
 
 4. **双源在线字幕搜索与零黑屏时间轴微调**
    - 并发聚合 **NAS 同目录外挂字幕**、**射手网 (Assrt API)** 与 **OpenSubtitles REST API v1**

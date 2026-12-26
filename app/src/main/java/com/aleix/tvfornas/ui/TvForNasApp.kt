@@ -54,17 +54,20 @@ import com.aleix.tvfornas.ui.screens.PlayerScreen
 import com.aleix.tvfornas.ui.screens.SettingsScreen
 import com.aleix.tvfornas.ui.theme.InfuseColors
 import com.aleix.tvfornas.ui.theme.InfuseTvTheme
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private const val FOCUS_LOG_TAG = "TvFocusDebug"
 
 private object Routes {
     const val HOME = "home"
-    const val FILES = "files"
+    const val FILES_BASE = "files"
+    const val FILES = "files?autoScan={autoScan}"
     const val SETTINGS = "settings"
     const val DETAIL = "detail/{mediaId}"
     const val PLAYER = "player/{mediaId}?fromStart={fromStart}"
 
+    fun files(autoScan: Boolean = false) = "files?autoScan=$autoScan"
     fun detail(mediaId: Long) = "detail/$mediaId"
     fun player(mediaId: Long, fromStart: Boolean) = "player/$mediaId?fromStart=$fromStart"
 }
@@ -82,7 +85,8 @@ fun TvForNasApp(container: AppContainer) {
 
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStackEntry?.destination?.route
-        val showTopBar = currentRoute in setOf(Routes.HOME, Routes.FILES, Routes.SETTINGS)
+        val isFilesRoute = currentRoute?.startsWith(Routes.FILES_BASE) == true
+        val showTopBar = isFilesRoute || currentRoute in setOf(Routes.HOME, Routes.SETTINGS)
 
         // Explicit FocusRequesters bridging Top Navigation Bar <-> Active Screen Content
         val homeTabRequester = remember { FocusRequester() }
@@ -93,9 +97,9 @@ fun TvForNasApp(container: AppContainer) {
         val filesContentRequester = remember { FocusRequester() }
         val settingsContentRequester = remember { FocusRequester() }
 
-        val activeContentRequester = when (currentRoute) {
-            Routes.FILES -> filesContentRequester
-            Routes.SETTINGS -> settingsContentRequester
+        val activeContentRequester = when {
+            isFilesRoute -> filesContentRequester
+            currentRoute == Routes.SETTINGS -> settingsContentRequester
             else -> homeContentRequester
         }
 
@@ -113,14 +117,17 @@ fun TvForNasApp(container: AppContainer) {
             if (showTopBar) {
                 InfuseTopNavigationBar(
                     currentRoute = currentRoute,
+                    isFilesRoute = isFilesRoute,
                     homeTabRequester = homeTabRequester,
                     filesTabRequester = filesTabRequester,
                     settingsTabRequester = settingsTabRequester,
                     downTargetRequester = activeContentRequester,
                     onSelectRoute = { target ->
-                        if (currentRoute != target) {
-                            Log.d(FOCUS_LOG_TAG, "Navigating top tab -> $target")
-                            navController.navigate(target) {
+                        val alreadyThere = (target == Routes.FILES_BASE && isFilesRoute) || currentRoute == target
+                        if (!alreadyThere) {
+                            val actualRoute = if (target == Routes.FILES_BASE) Routes.files(false) else target
+                            Log.d(FOCUS_LOG_TAG, "Navigating top tab -> $actualRoute")
+                            navController.navigate(actualRoute) {
                                 popUpTo(Routes.HOME) { saveState = true }
                                 launchSingleTop = true
                                 restoreState = true
@@ -147,12 +154,15 @@ fun TvForNasApp(container: AppContainer) {
                         HomeScreen(
                             allMedia = allMedia,
                             continueWatching = continueWatching,
+                            settings = settings,
+                            settingsRepository = container.settingsRepository,
+                            libraryRepository = container.mediaLibraryRepository,
                             entryFocusRequester = homeContentRequester,
                             topBarFocusRequester = homeTabRequester,
                             onOpenMediaDetail = { id -> navController.navigate(Routes.detail(id)) },
                             onQuickPlayMedia = { id -> navController.navigate(Routes.player(id, fromStart = false)) },
                             onNavigateToNasSetup = {
-                                navController.navigate(Routes.FILES) {
+                                navController.navigate(Routes.files(autoScan = true)) {
                                     launchSingleTop = true
                                 }
                             },
@@ -164,14 +174,25 @@ fun TvForNasApp(container: AppContainer) {
                         )
                     }
 
-                    composable(Routes.FILES) {
+                    composable(
+                        route = Routes.FILES,
+                        arguments = listOf(
+                            navArgument("autoScan") {
+                                type = NavType.BoolType
+                                defaultValue = false
+                            }
+                        )
+                    ) { backStack ->
+                        val autoScan = backStack.arguments?.getBoolean("autoScan") ?: false
                         NasFilesScreen(
                             servers = servers,
                             tmdbApiKey = settings.tmdbApiKey,
                             smbNasClient = container.smbNasClient,
+                            lanNasDiscoveryScanner = container.lanNasDiscoveryScanner,
                             libraryRepository = container.mediaLibraryRepository,
                             entryFocusRequester = filesContentRequester,
                             topBarFocusRequester = filesTabRequester,
+                            autoOpenDiscovery = autoScan,
                             onOpenMediaDetail = { id -> navController.navigate(Routes.detail(id)) }
                         )
                     }
@@ -182,6 +203,11 @@ fun TvForNasApp(container: AppContainer) {
                             settings = settings,
                             capabilities = capabilities,
                             onRefreshCapabilities = { container.refreshDeviceCapabilitiesAsync() },
+                            onClearContinueWatching = {
+                                scope.launch {
+                                    container.mediaLibraryRepository.clearContinueWatchingHistory()
+                                }
+                            },
                             settingsRepository = container.settingsRepository,
                             entryFocusRequester = settingsContentRequester,
                             topBarFocusRequester = settingsTabRequester
@@ -200,9 +226,15 @@ fun TvForNasApp(container: AppContainer) {
                         MediaDetailScreen(
                             mediaItem = mediaItem,
                             settings = settings,
+                            libraryRepository = container.mediaLibraryRepository,
                             subtitleRepository = container.onlineSubtitleRepository,
-                            onPlay = { fromStart ->
-                                navController.navigate(Routes.player(mediaId, fromStart))
+                            onPlayMedia = { targetId, fromStart ->
+                                navController.navigate(Routes.player(targetId, fromStart))
+                            },
+                            onSelectEpisode = { episodeId ->
+                                navController.navigate(Routes.detail(episodeId)) {
+                                    popUpTo(Routes.DETAIL) { inclusive = true }
+                                }
                             },
                             onToggleWatched = { item ->
                                 scope.launch {
@@ -234,12 +266,37 @@ fun TvForNasApp(container: AppContainer) {
                             .observeMediaById(mediaId)
                             .collectAsState(initial = null)
 
+                        val seriesFlow = remember(mediaItem?.isTvShow, mediaItem?.effectiveSeriesKey, mediaItem?.title) {
+                            val item = mediaItem
+                            if (item != null && item.isTvShow) {
+                                container.mediaLibraryRepository.observeSeriesEpisodes(item.effectiveSeriesKey, item.title)
+                            } else {
+                                flowOf(emptyList())
+                            }
+                        }
+                        val seriesEpisodes by seriesFlow.collectAsState(initial = emptyList())
+
+                        val nextEpisode = remember(mediaItem?.id, seriesEpisodes) {
+                            val idx = seriesEpisodes.indexOfFirst { it.id == mediaItem?.id }
+                            if (idx >= 0 && idx + 1 < seriesEpisodes.size) {
+                                seriesEpisodes[idx + 1]
+                            } else {
+                                null
+                            }
+                        }
+
                         PlayerScreen(
                             mediaItem = mediaItem,
                             startFromBeginning = fromStart,
                             settings = settings,
                             dataSourceFactory = container.compositeDataSourceFactory,
                             subtitleRepository = container.onlineSubtitleRepository,
+                            nextEpisode = nextEpisode,
+                            onPlayNextEpisode = { nextId ->
+                                navController.navigate(Routes.player(nextId, fromStart = true)) {
+                                    popUpTo(Routes.PLAYER) { inclusive = true }
+                                }
+                            },
                             onSaveProgress = { pos, dur ->
                                 scope.launch {
                                     container.mediaLibraryRepository.updateProgress(mediaId, pos, dur)
@@ -262,6 +319,7 @@ fun TvForNasApp(container: AppContainer) {
 @Composable
 private fun InfuseTopNavigationBar(
     currentRoute: String?,
+    isFilesRoute: Boolean,
     homeTabRequester: FocusRequester,
     filesTabRequester: FocusRequester,
     settingsTabRequester: FocusRequester,
@@ -318,11 +376,11 @@ private fun InfuseTopNavigationBar(
                     .focusProperties { down = downTargetRequester }
             )
             TvFocusButton(
-                text = "NAS 文件",
+                text = "共享网盘 (NAS)",
                 icon = Icons.Default.Folder,
-                isSelected = currentRoute == Routes.FILES,
+                isSelected = isFilesRoute,
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 9.dp),
-                onClick = { onSelectRoute(Routes.FILES) },
+                onClick = { onSelectRoute(Routes.FILES_BASE) },
                 modifier = Modifier
                     .focusRequester(filesTabRequester)
                     .focusProperties { down = downTargetRequester }

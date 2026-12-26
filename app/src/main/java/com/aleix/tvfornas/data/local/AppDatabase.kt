@@ -14,8 +14,22 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.aleix.tvfornas.data.nas.NasServerConfig
+import com.aleix.tvfornas.data.settings.AppSettings
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Immutable
+@Serializable
+data class CastMemberInfo(
+    val name: String,
+    val role: String = "",
+    val avatarUrl: String? = null
+)
 
 @Immutable
 @Entity(tableName = "nas_servers")
@@ -64,7 +78,10 @@ data class NasServerEntity(
 @Immutable
 @Entity(
     tableName = "media_items",
-    indices = [Index(value = ["uri"], unique = true)]
+    indices = [
+        Index(value = ["uri"], unique = true),
+        Index(value = ["seriesKey"])
+    ]
 )
 data class MediaItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -93,13 +110,34 @@ data class MediaItemEntity(
     val lastPlayedAtMs: Long = 0L,
     val isWatched: Boolean = false,
     val externalSubtitlePath: String? = null,
-    val addedAtMs: Long = System.currentTimeMillis()
+    val addedAtMs: Long = System.currentTimeMillis(),
+    // v2 Infuse + Douban metadata columns
+    val doubanId: String? = null,
+    val doubanRating: Double = 0.0,
+    val doubanVotes: Int = 0,
+    val castJson: String = "",
+    val collectionName: String? = null,
+    val seriesKey: String = "",
+    val episodeTitle: String? = null,
+    val episodeOverview: String? = null,
+    val episodeStillUrl: String? = null
 ) {
     val badges: List<String>
         get() = badgesCsv.split('|').map { it.trim() }.filter { it.isNotEmpty() }
 
     val genres: List<String>
         get() = genresCsv.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+
+    val castMembers: List<CastMemberInfo>
+        get() = if (castJson.isBlank()) {
+            emptyList()
+        } else {
+            runCatching { CAST_JSON.decodeFromString<List<CastMemberInfo>>(castJson) }
+                .getOrDefault(emptyList())
+        }
+
+    val effectiveRating: Double
+        get() = if (doubanRating > 0.0) doubanRating else rating
 
     val progressFraction: Float
         get() = if (durationMs > 0L && lastPositionMs > 0L) {
@@ -116,6 +154,45 @@ data class MediaItemEntity(
         } else {
             null
         }
+
+    val effectiveSeriesKey: String
+        get() = seriesKey.ifBlank {
+            when {
+                !isTvShow -> ""
+                !doubanId.isNullOrBlank() -> "db_$doubanId"
+                tmdbId != null && tmdbId > 0 -> "tmdb_$tmdbId"
+                else -> "title_${title.trim().lowercase()}"
+            }
+        }
+
+    /**
+     * Infuse-style display title respecting user toggles for Full Filename & File Extension.
+     */
+    fun displayTitle(settings: AppSettings): String {
+        val rawNameNoExt = fileName.lastIndexOf('.').let { idx ->
+            if (idx > 0) fileName.substring(0, idx) else fileName
+        }
+        val extSuffix = if (settings.showFileExtension) {
+            fileName.lastIndexOf('.').let { idx ->
+                if (idx > 0) fileName.substring(idx) else ""
+            }
+        } else {
+            ""
+        }
+        return if (settings.useFullFileName) {
+            rawNameNoExt + extSuffix
+        } else {
+            title + extSuffix
+        }
+    }
+
+    companion object {
+        private val CAST_JSON = Json { ignoreUnknownKeys = true }
+
+        fun encodeCast(list: List<CastMemberInfo>): String {
+            return if (list.isEmpty()) "" else runCatching { CAST_JSON.encodeToString(list) }.getOrDefault("")
+        }
+    }
 }
 
 @Dao
@@ -141,7 +218,10 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_items ORDER BY addedAtMs DESC")
     fun observeAll(): Flow<List<MediaItemEntity>>
 
-    @Query("SELECT * FROM media_items WHERE lastPositionMs > 5000 AND isWatched = 0 ORDER BY lastPlayedAtMs DESC LIMIT 20")
+    @Query("SELECT * FROM media_items")
+    suspend fun getAll(): List<MediaItemEntity>
+
+    @Query("SELECT * FROM media_items WHERE lastPositionMs > 5000 AND isWatched = 0 ORDER BY lastPlayedAtMs DESC LIMIT 30")
     fun observeContinueWatching(): Flow<List<MediaItemEntity>>
 
     @Query("SELECT * FROM media_items WHERE id = :id LIMIT 1")
@@ -152,6 +232,18 @@ interface MediaItemDao {
 
     @Query("SELECT * FROM media_items WHERE uri = :uri LIMIT 1")
     suspend fun getByUri(uri: String): MediaItemEntity?
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE isTvShow = 1 AND (
+            (:seriesKey != '' AND seriesKey = :seriesKey)
+            OR title = :fallbackTitle
+        )
+        ORDER BY COALESCE(season, 1) ASC, COALESCE(episode, 1) ASC, fileName ASC
+        """
+    )
+    fun observeSeriesEpisodes(seriesKey: String, fallbackTitle: String): Flow<List<MediaItemEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: MediaItemEntity): Long
@@ -177,8 +269,11 @@ interface MediaItemDao {
         isWatched: Boolean
     )
 
-    @Query("UPDATE media_items SET isWatched = :watched, lastPositionMs = CASE WHEN :watched THEN 0 ELSE lastPositionMs END WHERE id = :id")
-    suspend fun setWatched(id: Long, watched: Boolean)
+    @Query("UPDATE media_items SET isWatched = :watched, lastPositionMs = CASE WHEN :watched THEN 0 ELSE lastPositionMs END, lastPlayedAtMs = CASE WHEN :watched THEN :nowMs ELSE lastPlayedAtMs END WHERE id = :id")
+    suspend fun setWatched(id: Long, watched: Boolean, nowMs: Long = System.currentTimeMillis())
+
+    @Query("UPDATE media_items SET lastPositionMs = 0, lastPlayedAtMs = 0")
+    suspend fun clearContinueWatchingHistory()
 
     @Query("UPDATE media_items SET externalSubtitlePath = :subtitlePath WHERE id = :id")
     suspend fun updateExternalSubtitle(id: Long, subtitlePath: String?)
@@ -189,7 +284,7 @@ interface MediaItemDao {
 
 @Database(
     entities = [NasServerEntity::class, MediaItemEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -200,6 +295,21 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE media_items ADD COLUMN doubanId TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN doubanRating REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN doubanVotes INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN castJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN collectionName TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN seriesKey TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN episodeTitle TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN episodeOverview TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN episodeStillUrl TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_media_items_seriesKey ON media_items(seriesKey)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -207,6 +317,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "tv_for_nas.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

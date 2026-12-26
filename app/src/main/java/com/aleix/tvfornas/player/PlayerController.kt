@@ -82,6 +82,9 @@ class PlayerController(
     private val _isBuffering = MutableStateFlow(true)
     val isBuffering: StateFlow<Boolean> = _isBuffering.asStateFlow()
 
+    private val _isEnded = MutableStateFlow(false)
+    val isEnded: StateFlow<Boolean> = _isEnded.asStateFlow()
+
     fun initializePlayer(
         uri: String,
         startPositionMs: Long,
@@ -91,6 +94,7 @@ class PlayerController(
     ): ExoPlayer {
         release()
         _playbackError.value = null
+        _isEnded.value = false
         _diagnostics.value = PlaybackDiagnostics()
 
         val renderersFactory = TvForNasRenderersFactory(
@@ -192,6 +196,7 @@ class PlayerController(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 _isBuffering.value = playbackState == Player.STATE_BUFFERING
+                _isEnded.value = playbackState == Player.STATE_ENDED
             }
 
             override fun onTracksChanged(tracks: Tracks) {

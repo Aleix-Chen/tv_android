@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +96,8 @@ fun PlayerScreen(
     settings: AppSettings,
     dataSourceFactory: CompositeNasDataSourceFactory,
     subtitleRepository: OnlineSubtitleRepository,
+    nextEpisode: MediaItemEntity? = null,
+    onPlayNextEpisode: ((Long) -> Unit)? = null,
     onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onAttachSubtitlePath: (String?) -> Unit,
     onExitPlayer: () -> Unit
@@ -118,10 +122,11 @@ fun PlayerScreen(
     var activePriority by remember(settings.decoderPriority) { mutableStateOf(settings.decoderPriority) }
     var activePassthrough by remember(settings.enableAudioPassthrough) { mutableStateOf(settings.enableAudioPassthrough) }
 
-    var currentPosMs by remember {
+    var currentPosMs by remember(mediaItem.id, startFromBeginning) {
         mutableLongStateOf(if (startFromBeginning) 0L else mediaItem.lastPositionMs)
     }
-    var durationMs by remember { mutableLongStateOf(mediaItem.durationMs) }
+    var durationMs by remember(mediaItem.id) { mutableLongStateOf(mediaItem.durationMs) }
+    var completedCurrentMedia by remember(mediaItem.id) { mutableStateOf(false) }
 
     var showOsd by remember { mutableStateOf(true) }
     var lastUserInteractionMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -131,14 +136,18 @@ fun PlayerScreen(
     var showOnlineSubtitleDialog by remember { mutableStateOf(false) }
     var showDecoderSwitchDialog by remember { mutableStateOf(false) }
 
+    var showAutoNextOverlay by remember(mediaItem.id) { mutableStateOf(false) }
+    var autoNextCountdownSec by remember(mediaItem.id) { mutableIntStateOf(6) }
+
     // External / Online UTF-8 subtitle cues & live sync offset (±200ms steps, zero rebuffer!)
-    var externalSubtitleCues by remember { mutableStateOf<List<TimedSubtitleCue>>(emptyList()) }
-    var externalSubtitleLabel by remember { mutableStateOf<String?>(null) }
-    var subtitleOffsetMs by remember { mutableLongStateOf(0L) }
-    var activeExternalCueText by remember { mutableStateOf<String?>(null) }
+    var externalSubtitleCues by remember(mediaItem.id) { mutableStateOf<List<TimedSubtitleCue>>(emptyList()) }
+    var externalSubtitleLabel by remember(mediaItem.id) { mutableStateOf<String?>(null) }
+    var subtitleOffsetMs by remember(mediaItem.id) { mutableLongStateOf(0L) }
+    var activeExternalCueText by remember(mediaItem.id) { mutableStateOf<String?>(null) }
 
     val isPlaying by controller.isPlaying.collectAsState()
     val isBuffering by controller.isBuffering.collectAsState()
+    val isEnded by controller.isEnded.collectAsState()
     val diagnostics by controller.diagnostics.collectAsState()
     val audioTracks by controller.audioTracks.collectAsState()
     val embeddedSubtitles by controller.embeddedSubtitleTracks.collectAsState()
@@ -146,14 +155,17 @@ fun PlayerScreen(
 
     val rootFocusRequester = remember { FocusRequester() }
     val playPauseBtnFocusRequester = remember { FocusRequester() }
+    val autoNextBtnFocusRequester = remember { FocusRequester() }
 
     fun touchOsd() {
-        showOsd = true
-        lastUserInteractionMs = System.currentTimeMillis()
+        if (!showAutoNextOverlay) {
+            showOsd = true
+            lastUserInteractionMs = System.currentTimeMillis()
+        }
     }
 
     // Load previously attached external subtitle if present
-    LaunchedEffect(mediaItem.externalSubtitlePath) {
+    LaunchedEffect(mediaItem.id, mediaItem.externalSubtitlePath) {
         val path = mediaItem.externalSubtitlePath
         if (!path.isNullOrBlank()) {
             val loaded = subtitleRepository.loadCachedSubtitleFromPath(path)
@@ -162,11 +174,14 @@ fun PlayerScreen(
                 externalSubtitleLabel = loaded.displayTitle
                 controller.selectEmbeddedSubtitleTrack(null)
             }
+        } else {
+            externalSubtitleCues = emptyList()
+            externalSubtitleLabel = null
         }
     }
 
     // Initialize or re-initialize ExoPlayer when media URI or decoder/passthrough mode changes
-    val activePlayer = remember(mediaItem.uri, activePriority, activePassthrough) {
+    val activePlayer = remember(mediaItem.id, mediaItem.uri, activePriority, activePassthrough) {
         controller.initializePlayer(
             uri = mediaItem.uri,
             startPositionMs = currentPosMs,
@@ -174,6 +189,36 @@ fun PlayerScreen(
             enableAudioPassthrough = activePassthrough,
             enableDolbyVisionFallback = settings.enableDolbyVisionFallback
         )
+    }
+
+    // Event-driven Episode Completion -> Mark Watched + Auto-Next Episode Countdown!
+    LaunchedEffect(isEnded, mediaItem.id) {
+        if (!isEnded) return@LaunchedEffect
+        completedCurrentMedia = true
+        val resolvedDur = controller.exoPlayer?.duration?.takeIf { it > 0L }
+            ?: durationMs.takeIf { it > 0L }
+            ?: 1_000L
+        onSaveProgress(resolvedDur, resolvedDur)
+
+        val nextEp = nextEpisode
+        val playNext = onPlayNextEpisode
+        if (nextEp != null && playNext != null && nextEp.id != mediaItem.id) {
+            showOsd = false
+            showAutoNextOverlay = true
+            autoNextCountdownSec = 6
+            delay(80L)
+            runCatching { autoNextBtnFocusRequester.requestFocus() }
+            while (autoNextCountdownSec > 0 && showAutoNextOverlay) {
+                delay(1_000L)
+                autoNextCountdownSec -= 1
+            }
+            if (showAutoNextOverlay) {
+                showAutoNextOverlay = false
+                playNext(nextEp.id)
+            }
+        } else {
+            onExitPlayer()
+        }
     }
 
     // Apply 24p / native frame rate HDMI refresh matching when video frameRate is detected
@@ -187,9 +232,11 @@ fun PlayerScreen(
     DisposableEffect(Unit) {
         activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
-            val finalPos = controller.exoPlayer?.currentPosition ?: currentPosMs
-            val finalDur = controller.exoPlayer?.duration?.takeIf { it > 0 } ?: durationMs
-            onSaveProgress(finalPos, finalDur)
+            if (!completedCurrentMedia) {
+                val finalPos = controller.exoPlayer?.currentPosition ?: currentPosMs
+                val finalDur = controller.exoPlayer?.duration?.takeIf { it > 0 } ?: durationMs
+                onSaveProgress(finalPos, finalDur)
+            }
             if (activity != null) {
                 activity.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 AutoFrameRateHelper.restoreDefaultDisplayMode(activity)
@@ -253,8 +300,10 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(showOsd) {
-        if (showOsd) {
+    LaunchedEffect(showOsd, showAutoNextOverlay) {
+        if (showAutoNextOverlay) {
+            runCatching { autoNextBtnFocusRequester.requestFocus() }
+        } else if (showOsd) {
             runCatching { playPauseBtnFocusRequester.requestFocus() }
         } else {
             runCatching { rootFocusRequester.requestFocus() }
@@ -262,11 +311,18 @@ fun PlayerScreen(
     }
 
     BackHandler {
-        if (showOsd) {
-            showOsd = false
-        } else {
-            onSaveProgress(currentPosMs, durationMs)
-            onExitPlayer()
+        when {
+            showAutoNextOverlay -> {
+                showAutoNextOverlay = false
+                onExitPlayer()
+            }
+            showOsd -> showOsd = false
+            else -> {
+                if (!completedCurrentMedia) {
+                    onSaveProgress(currentPosMs, durationMs)
+                }
+                onExitPlayer()
+            }
         }
     }
 
@@ -569,6 +625,13 @@ fun PlayerScreen(
                                 touchOsd()
                             }
                         )
+                        if (nextEpisode != null && onPlayNextEpisode != null && nextEpisode.id != mediaItem.id) {
+                            TvFocusButton(
+                                text = "下一集 (${nextEpisode.episodeTag ?: "续播"})",
+                                icon = Icons.Default.SkipNext,
+                                onClick = { onPlayNextEpisode(nextEpisode.id) }
+                            )
+                        }
                         TvFocusButton(
                             text = "音轨 (${audioTracks.size})",
                             icon = Icons.Default.Audiotrack,
@@ -599,6 +662,64 @@ fun PlayerScreen(
                             onClick = {
                                 showNerdStats = !showNerdStats
                                 touchOsd()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 7. Infuse Episode Finished -> Auto-Next Countdown Card
+        if (showAutoNextOverlay && nextEpisode != null && onPlayNextEpisode != null) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(40.dp)
+                    .widthIn(max = 460.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xF0131824),
+                border = BorderStroke(1.5.dp, InfuseColors.AmberPrimary)
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "本集已播放完毕 · ${autoNextCountdownSec} 秒后自动连播下一集",
+                        color = InfuseColors.AmberGlow,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = buildString {
+                            append(nextEpisode.episodeTag ?: "下一集")
+                            if (!settings.hideSpoilers && !nextEpisode.episodeTitle.isNullOrBlank()) {
+                                append(" · ${nextEpisode.episodeTitle}")
+                            } else {
+                                append(" · ${nextEpisode.title}")
+                            }
+                        },
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvFocusButton(
+                            text = "立即播放下一集",
+                            icon = Icons.Default.SkipNext,
+                            isPrimary = true,
+                            onClick = {
+                                showAutoNextOverlay = false
+                                onPlayNextEpisode(nextEpisode.id)
+                            },
+                            modifier = Modifier.focusRequester(autoNextBtnFocusRequester)
+                        )
+                        TvFocusButton(
+                            text = "返回详情页",
+                            onClick = {
+                                showAutoNextOverlay = false
+                                onExitPlayer()
                             }
                         )
                     }

@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
@@ -51,12 +53,11 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.aleix.tvfornas.data.local.MediaItemEntity
+import com.aleix.tvfornas.data.settings.AppSettings
 import com.aleix.tvfornas.ui.theme.InfuseColors
 
-/**
- * High-framerate TV D-pad button: uses draw-phase-only `graphicsLayer` scaling
- * (zero multi-frame tween allocation or layout invalidation on 32-bit TV GPUs).
- */
+val DoubanGreen = Color(0xFF28C76F)
+
 @Composable
 fun TvFocusButton(
     text: String,
@@ -65,7 +66,7 @@ fun TvFocusButton(
     icon: ImageVector? = null,
     isPrimary: Boolean = false,
     isSelected: Boolean = false,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 11.dp)
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -116,14 +117,14 @@ fun TvFocusButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(7.dp))
             }
             Text(
                 text = text,
                 color = contentColor,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = if (isPrimary || isFocused || isSelected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -163,7 +164,7 @@ fun TvSettingRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -171,7 +172,7 @@ fun TvSettingRow(
                 Text(
                     text = title,
                     color = Color.White,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold
                 )
                 if (subtitle.isNotBlank()) {
@@ -224,6 +225,40 @@ fun TvSettingRow(
 }
 
 @Composable
+fun DoubanScorePill(
+    doubanRating: Double,
+    doubanVotes: Int = 0,
+    showVotes: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    if (doubanRating <= 0.0) return
+    val votesSuffix = if (showVotes && doubanVotes > 0) {
+        if (doubanVotes >= 10_000) {
+            " · %.1f万人评".format(doubanVotes / 10_000.0)
+        } else {
+            " · ${doubanVotes}人评"
+        }
+    } else {
+        ""
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0x3328C76F))
+            .border(0.8.dp, DoubanGreen.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = "豆瓣 %.1f%s".format(doubanRating, votesSuffix),
+            color = DoubanGreen,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
 fun FormatBadgePill(badge: String, modifier: Modifier = Modifier) {
     val isDolby = badge.contains("Dolby", ignoreCase = true) || badge.equals("TrueHD", ignoreCase = true)
     val is4K = badge == "4K" || badge == "8K" || badge.contains("HDR", ignoreCase = true)
@@ -257,8 +292,10 @@ fun FormatBadgePill(badge: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Low-RAM optimized 2:3 Poster Card: downsamples poster bitmaps to 240x360 and uses
- * zero-allocation draw-phase graphicsLayer focus zoom.
+ * Infuse 2:3 Poster Card supporting:
+ * - Toggleable below-poster title, full filename, and file extension
+ * - Toggleable Infuse amber unwatched indicator dot / watched checkmark / series unwatched count
+ * - Douban score overlay badge
  */
 @Composable
 fun InfusePosterCard(
@@ -266,7 +303,11 @@ fun InfusePosterCard(
     onFocused: (MediaItemEntity) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = 158.dp
+    settings: AppSettings = AppSettings(),
+    titleOverride: String? = null,
+    subtitleOverride: String? = null,
+    unwatchedCount: Int? = null,
+    width: Dp = 152.dp
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
@@ -287,6 +328,8 @@ fun InfusePosterCard(
             it == "Dolby Vision" || it == "4K" || it == "HDR10+" || it == "HDR10"
         }
     }
+
+    val resolvedTitle = titleOverride ?: item.displayTitle(settings)
 
     Column(
         modifier = modifier
@@ -324,7 +367,7 @@ fun InfusePosterCard(
             if (imageRequest != null) {
                 AsyncImage(
                     model = imageRequest,
-                    contentDescription = item.title,
+                    contentDescription = resolvedTitle,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -339,58 +382,103 @@ fun InfusePosterCard(
                         imageVector = Icons.Default.Movie,
                         contentDescription = null,
                         tint = InfuseColors.AmberPrimary.copy(alpha = 0.75f),
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(26.dp)
                     )
                     Column {
                         Text(
-                            text = item.title,
+                            text = resolvedTitle,
                             color = InfuseColors.TextPrimary,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         item.year?.let { yr ->
-                            Text(
-                                text = yr.toString(),
-                                color = InfuseColors.TextSecondary,
-                                fontSize = 12.sp
-                            )
+                            Text(text = yr.toString(), color = InfuseColors.TextSecondary, fontSize = 11.sp)
                         }
                     }
                 }
             }
 
-            if (topBadge != null || item.isWatched) {
-                Row(
+            // Bottom-left Douban green score micro-pill
+            if (item.doubanRating > 0.0) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0xD9090B10))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    if (topBadge != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(Color(0xCC090B10))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = if (topBadge == "Dolby Vision") "DV" else topBadge,
-                                color = InfuseColors.DolbyGold,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
+                    Text(
+                        text = "豆 %.1f".format(item.doubanRating),
+                        color = DoubanGreen,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Top-right technical badge + Infuse Watched / Unwatched Indicator
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (topBadge != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xCC090B10))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = if (topBadge == "Dolby Vision") "DV" else topBadge,
+                            color = InfuseColors.DolbyGold,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                if (settings.showWatchedIndicators) {
+                    when {
+                        unwatchedCount != null && unwatchedCount > 0 -> {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(InfuseColors.AmberPrimary)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = unwatchedCount.toString(),
+                                    color = Color(0xFF0E1117),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+
+                        item.isWatched -> {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "已观看",
+                                tint = InfuseColors.AmberPrimary,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
-                    }
-                    if (item.isWatched) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "已观看",
-                            tint = InfuseColors.AmberPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
+
+                        item.lastPositionMs == 0L -> {
+                            // Classic Infuse amber unwatched dot indicator
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(InfuseColors.AmberPrimary)
+                            )
+                        }
                     }
                 }
             }
@@ -408,53 +496,68 @@ fun InfusePosterCard(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = item.title,
-            color = if (isFocused) Color.White else InfuseColors.TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        val subCaption = remember(item.isTvShow, item.season, item.episode, item.year, item.rating) {
-            buildString {
+        if (settings.showPosterTitles) {
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = resolvedTitle,
+                color = if (isFocused) Color.White else InfuseColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val subCaption = subtitleOverride ?: buildString {
                 item.episodeTag?.let { append("$it · ") }
                 item.year?.let { append(it) }
-                if (item.rating > 0.0) {
+                val score = item.effectiveRating
+                if (score > 0.0) {
                     if (isNotEmpty()) append(" · ")
-                    append("★ %.1f".format(item.rating))
+                    append(if (item.doubanRating > 0.0) "豆瓣 %.1f".format(score) else "★ %.1f".format(score))
                 }
             }
-        }
-        if (subCaption.isNotEmpty()) {
-            Text(
-                text = subCaption,
-                color = InfuseColors.TextMuted,
-                fontSize = 12.sp,
-                maxLines = 1
-            )
+            if (subCaption.isNotEmpty()) {
+                Text(
+                    text = subCaption,
+                    color = InfuseColors.TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
 
+/**
+ * Infuse 16:9 "Up Next / Top Shelf" landscape card with optional Anti-Spoiler frosted blur
+ * for unwatched TV episodes (`settings.hideSpoilers`).
+ */
 @Composable
 fun InfuseContinueWatchingCard(
     item: MediaItemEntity,
     onFocused: (MediaItemEntity) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = 270.dp
+    settings: AppSettings = AppSettings(),
+    captionOverride: String? = null,
+    width: Dp = 262.dp
 ) {
     val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
 
-    val imageRequest = remember(item.backdropUrl, item.posterUrl) {
-        (item.backdropUrl ?: item.posterUrl)?.takeIf { it.isNotBlank() }?.let { url ->
+    val shouldBlurSpoiler = settings.hideSpoilers && item.isTvShow && !item.isWatched
+    val rawUrl = item.episodeStillUrl ?: item.backdropUrl ?: item.posterUrl
+
+    // Zero-GPU-shader frosted blur: decode tiny 24x14 thumbnail stretched by bilinear texture sampler!
+    val imageRequest = remember(rawUrl, shouldBlurSpoiler) {
+        rawUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
-                .size(360, 202)
+                .size(
+                    if (shouldBlurSpoiler) 24 else 360,
+                    if (shouldBlurSpoiler) 14 else 202
+                )
                 .crossfade(false)
                 .build()
         }
@@ -506,38 +609,183 @@ fun InfuseContinueWatchingCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0xDD090B10))
+                            listOf(
+                                if (shouldBlurSpoiler) Color(0x88090B10) else Color.Transparent,
+                                Color(0xE6090B10)
+                            )
                         )
                     )
             )
+            if (shouldBlurSpoiler) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xB3090B10))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VisibilityOff,
+                        contentDescription = null,
+                        tint = InfuseColors.TextSecondary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("防剧透保护", color = InfuseColors.TextSecondary, fontSize = 10.sp)
+                }
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(12.dp)
             ) {
                 Text(
-                    text = item.title,
+                    text = buildString {
+                        append(item.displayTitle(settings))
+                        item.episodeTag?.let { append(" · $it") }
+                    },
                     color = Color.White,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val subLine = captionOverride ?: if (item.lastPositionMs > 0L) {
+                    "已看 ${formatDurationMs(item.lastPositionMs)} / ${formatDurationMs(item.durationMs)}"
+                } else if (!item.episodeTitle.isNullOrBlank() && !shouldBlurSpoiler) {
+                    item.episodeTitle
+                } else {
+                    "下一个待看"
+                }
                 Text(
-                    text = "已看 ${formatDurationMs(item.lastPositionMs)} / ${formatDurationMs(item.durationMs)}",
+                    text = subLine,
                     color = InfuseColors.AmberGlow,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            LinearProgressIndicator(
-                progress = { item.progressFraction },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(4.dp),
-                color = InfuseColors.AmberPrimary,
-                trackColor = Color(0x55FFFFFF)
-            )
+            if (item.progressFraction > 0.01f) {
+                LinearProgressIndicator(
+                    progress = { item.progressFraction },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(4.dp),
+                    color = InfuseColors.AmberPrimary,
+                    trackColor = Color(0x55FFFFFF)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Infuse List View (清单视图) single focusable row.
+ */
+@Composable
+fun InfuseListViewRow(
+    item: MediaItemEntity,
+    settings: AppSettings,
+    subtitleNote: String?,
+    onFocused: (MediaItemEntity) -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { state ->
+                val now = state.hasFocus
+                if (isFocused != now) {
+                    isFocused = now
+                    if (now) onFocused(item)
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isFocused) Color(0xFF263047) else InfuseColors.SurfaceElevated,
+        border = BorderStroke(
+            width = if (isFocused) 2.dp else 1.dp,
+            color = if (isFocused) InfuseColors.AmberGlow else InfuseColors.BorderSubtle
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (settings.showWatchedIndicators) {
+                    when {
+                        item.isWatched -> Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = InfuseColors.AmberPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        else -> Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (item.lastPositionMs > 0L) InfuseColors.AtmosCyan
+                                    else InfuseColors.AmberPrimary
+                                )
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.displayTitle(settings),
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitleNote.isNullOrBlank()) {
+                        Text(
+                            text = subtitleNote,
+                            color = InfuseColors.TextMuted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (item.doubanRating > 0.0) {
+                    DoubanScorePill(doubanRating = item.doubanRating)
+                }
+                item.badges.take(2).forEach { FormatBadgePill(it) }
+                item.year?.let {
+                    Text(text = it.toString(), color = InfuseColors.TextSecondary, fontSize = 12.sp)
+                }
+            }
         }
     }
 }

@@ -8,8 +8,11 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.aleix.tvfornas.data.local.AppDatabase
 import com.aleix.tvfornas.data.local.MediaLibraryRepository
+import com.aleix.tvfornas.data.metadata.AutoMetadataScraper
+import com.aleix.tvfornas.data.metadata.DoubanScraperClient
 import com.aleix.tvfornas.data.metadata.TmdbApiClient
 import com.aleix.tvfornas.data.nas.CompositeNasDataSourceFactory
+import com.aleix.tvfornas.data.nas.LanNasDiscoveryScanner
 import com.aleix.tvfornas.data.nas.SmbNasClient
 import com.aleix.tvfornas.data.settings.AppSettingsRepository
 import com.aleix.tvfornas.data.subtitle.AssrtSubtitleClient
@@ -36,18 +39,49 @@ class AppContainer(private val application: Application) {
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        // Automatically attach Douban Referer on doubanio.com image CDN so posters & cast avatars load cleanly
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val host = req.url.host.lowercase()
+            val updated = if (host.contains("doubanio.com") || host.contains("douban.com")) {
+                req.newBuilder()
+                    .apply {
+                        if (req.header("Referer") == null) {
+                            header("Referer", "https://movie.douban.com/")
+                        }
+                        if (req.header("User-Agent") == null) {
+                            header(
+                                "User-Agent",
+                                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                            )
+                        }
+                    }
+                    .build()
+            } else {
+                req
+            }
+            chain.proceed(updated)
+        }
         .build()
 
     val settingsRepository = AppSettingsRepository(application)
     val database = AppDatabase.getInstance(application)
     val smbNasClient = SmbNasClient()
+    val lanNasDiscoveryScanner = LanNasDiscoveryScanner(application)
+    val doubanScraperClient = DoubanScraperClient(okHttpClient)
     val tmdbApiClient = TmdbApiClient(okHttpClient)
+    val autoMetadataScraper = AutoMetadataScraper(
+        doubanClient = doubanScraperClient,
+        tmdbClient = tmdbApiClient,
+        okHttpClient = okHttpClient
+    )
 
     val mediaLibraryRepository = MediaLibraryRepository(
         nasServerDao = database.nasServerDao(),
         mediaItemDao = database.mediaItemDao(),
         smbNasClient = smbNasClient,
-        tmdbApiClient = tmdbApiClient
+        metadataScraper = autoMetadataScraper,
+        doubanScraperClient = doubanScraperClient
     )
 
     val assrtSubtitleClient = AssrtSubtitleClient(okHttpClient)
@@ -111,11 +145,6 @@ class TvForNasApplication : Application(), ImageLoaderFactory {
         container = AppContainer(this)
     }
 
-    /**
-     * Low-RAM Android TV optimized Coil ImageLoader:
-     * Uses RGB_565 (50% less bitmap RAM & GPU upload bandwidth), disables heavy crossfade
-     * animations on list cells, and caps memory cache to 12% of heap to avoid GC pauses.
-     */
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .okHttpClient { container.okHttpClient }
@@ -130,7 +159,7 @@ class TvForNasApplication : Application(), ImageLoaderFactory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(File(cacheDir, "poster_image_cache"))
-                    .maxSizeBytes(96L * 1024L * 1024L)
+                    .maxSizeBytes(128L * 1024L * 1024L)
                     .build()
             }
             .build()
