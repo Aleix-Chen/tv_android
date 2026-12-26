@@ -6,7 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,10 +43,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +54,12 @@ import com.aleix.tvfornas.data.local.MediaItemEntity
 import com.aleix.tvfornas.ui.theme.InfuseColors
 
 /**
- * TV D-pad & touch friendly button with Infuse amber focus glow and scale feedback.
+ * TV D-pad & touch friendly button with a SINGLE focus target (via clickable),
+ * Infuse amber focus glow, and scale feedback.
+ *
+ * NOTE: Never stack `.focusable()` before `.clickable()` in Compose 1.7+, because
+ * `.clickable()` already includes its own focusable node; stacking two focus nodes
+ * traps D-pad directional traversal and clears `isFocused` on the outer observer.
  */
 @Composable
 fun TvFocusButton(
@@ -70,6 +72,7 @@ fun TvFocusButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = tween(140),
@@ -79,7 +82,7 @@ fun TvFocusButton(
     val bgColor = when {
         isFocused && isPrimary -> InfuseColors.AmberGlow
         isPrimary -> InfuseColors.AmberPrimary
-        isFocused -> Color(0xFF283146)
+        isFocused -> Color(0xFF2B354D)
         isSelected -> Color(0x33F5A623)
         else -> InfuseColors.SurfaceElevated
     }
@@ -98,20 +101,15 @@ fun TvFocusButton(
     Surface(
         modifier = modifier
             .scale(scale)
-            .onFocusChanged { isFocused = it.isFocused }
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && isConfirmKey(event.key)) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
-            .focusable()
-            .clickable { onClick() },
+            .onFocusChanged { isFocused = it.hasFocus }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(12.dp),
         color = bgColor,
-        border = BorderStroke(if (isFocused) 2.dp else 1.dp, borderColor)
+        border = BorderStroke(if (isFocused) 2.5.dp else 1.dp, borderColor)
     ) {
         Row(
             modifier = Modifier.padding(contentPadding),
@@ -132,8 +130,104 @@ fun TvFocusButton(
                 color = contentColor,
                 fontSize = 15.sp,
                 fontWeight = if (isPrimary || isFocused || isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/**
+ * Full-width TV remote friendly Settings Row ensuring 100% horizontal beam overlap
+ * for effortless DPAD_UP / DPAD_DOWN traversal across Settings lists.
+ */
+@Composable
+fun TvSettingRow(
+    title: String,
+    subtitle: String,
+    valueLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isHighlightedValue: Boolean = false
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { isFocused = it.hasFocus }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(14.dp),
+        color = if (isFocused) Color(0xFF263047) else InfuseColors.SurfaceElevated,
+        border = BorderStroke(
+            width = if (isFocused) 2.5.dp else 1.dp,
+            color = if (isFocused) InfuseColors.AmberGlow else InfuseColors.BorderSubtle
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold
+                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        color = InfuseColors.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(16.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            when {
+                                isFocused -> InfuseColors.AmberPrimary
+                                isHighlightedValue -> Color(0x3338D399)
+                                else -> Color(0x22FFFFFF)
+                            }
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = valueLabel,
+                        color = when {
+                            isFocused -> Color(0xFF0E1117)
+                            isHighlightedValue -> InfuseColors.SuccessGreen
+                            else -> InfuseColors.TextPrimary
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = if (isFocused) InfuseColors.AmberGlow else InfuseColors.TextMuted
+                )
+            }
         }
     }
 }
@@ -172,16 +266,18 @@ fun FormatBadgePill(badge: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Infuse 2:3 vertical poster card with focus zoom,amber rim light, format badge overlay, and title caption.
+ * Infuse 2:3 vertical poster card with single focus target, focus zoom, amber rim light, and title caption.
  */
 @Composable
 fun InfusePosterCard(
     item: MediaItemEntity,
     onFocused: (MediaItemEntity) -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     width: Dp = 158.dp
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.07f else 1f,
         animationSpec = tween(160),
@@ -189,23 +285,18 @@ fun InfusePosterCard(
     )
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(width)
             .scale(scale)
             .onFocusChanged { state ->
-                isFocused = state.isFocused
-                if (state.isFocused) onFocused(item)
+                isFocused = state.hasFocus
+                if (state.hasFocus) onFocused(item)
             }
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && isConfirmKey(event.key)) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
-            .focusable()
-            .clickable { onClick() }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         Box(
             modifier = Modifier
@@ -231,7 +322,6 @@ fun InfusePosterCard(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Sleek typographic fallback poster when unscraped
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -264,7 +354,6 @@ fun InfusePosterCard(
                 }
             }
 
-            // Top badge corner (4K / DV / Watched indicator)
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -342,16 +431,18 @@ fun InfusePosterCard(
 }
 
 /**
- * Infuse 16:9 "Continue Watching" landscape backdrop card with resume progress bar.
+ * Infuse 16:9 "Continue Watching" landscape backdrop card with single focus target.
  */
 @Composable
 fun InfuseContinueWatchingCard(
     item: MediaItemEntity,
     onFocused: (MediaItemEntity) -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     width: Dp = 270.dp
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.05f else 1f,
         animationSpec = tween(150),
@@ -359,23 +450,18 @@ fun InfuseContinueWatchingCard(
     )
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(width)
             .scale(scale)
             .onFocusChanged {
-                isFocused = it.isFocused
-                if (it.isFocused) onFocused(item)
+                isFocused = it.hasFocus
+                if (it.hasFocus) onFocused(item)
             }
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && isConfirmKey(event.key)) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
-            .focusable()
-            .clickable { onClick() }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
     ) {
         Box(
             modifier = Modifier
@@ -432,7 +518,7 @@ fun InfuseContinueWatchingCard(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(4.dp),
-                color = InfuseColors.AmberPrimary,
+                    color = InfuseColors.AmberPrimary,
                 trackColor = Color(0x55FFFFFF)
             )
         }

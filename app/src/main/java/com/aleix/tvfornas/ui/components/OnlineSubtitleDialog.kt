@@ -249,16 +249,7 @@ private fun SubtitleCandidateRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && isConfirmKey(event.key)) {
-                    onSelect()
-                    true
-                } else {
-                    false
-                }
-            }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .clickable { onSelect() },
         shape = RoundedCornerShape(12.dp),
         color = if (focused) Color(0xFF252E42) else InfuseColors.SurfaceElevated,

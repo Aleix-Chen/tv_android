@@ -1,9 +1,11 @@
 package com.aleix.tvfornas.ui
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,11 +22,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +55,8 @@ import com.aleix.tvfornas.ui.screens.SettingsScreen
 import com.aleix.tvfornas.ui.theme.InfuseColors
 import com.aleix.tvfornas.ui.theme.InfuseTvTheme
 import kotlinx.coroutines.launch
+
+private const val FOCUS_LOG_TAG = "TvFocusDebug"
 
 private object Routes {
     const val HOME = "home"
@@ -72,125 +84,42 @@ fun TvForNasApp(container: AppContainer) {
         val currentRoute = navBackStackEntry?.destination?.route
         val showTopBar = currentRoute in setOf(Routes.HOME, Routes.FILES, Routes.SETTINGS)
 
-        Box(
+        // Explicit FocusRequesters bridging Top Navigation Bar <-> Active Screen Content
+        val homeTabRequester = remember { FocusRequester() }
+        val filesTabRequester = remember { FocusRequester() }
+        val settingsTabRequester = remember { FocusRequester() }
+
+        val homeContentRequester = remember { FocusRequester() }
+        val filesContentRequester = remember { FocusRequester() }
+        val settingsContentRequester = remember { FocusRequester() }
+
+        val activeContentRequester = when (currentRoute) {
+            Routes.FILES -> filesContentRequester
+            Routes.SETTINGS -> settingsContentRequester
+            else -> homeContentRequester
+        }
+
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(InfuseColors.BackgroundObsidian)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown) {
+                        Log.d(FOCUS_LOG_TAG, "route=$currentRoute keyDown=${event.key}")
+                    }
+                    false
+                }
         ) {
-            NavHost(
-                navController = navController,
-                startDestination = Routes.HOME,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                composable(Routes.HOME) {
-                    HomeScreen(
-                        allMedia = allMedia,
-                        continueWatching = continueWatching,
-                        onOpenMediaDetail = { id -> navController.navigate(Routes.detail(id)) },
-                        onQuickPlayMedia = { id -> navController.navigate(Routes.player(id, fromStart = false)) },
-                        onNavigateToNasSetup = {
-                            navController.navigate(Routes.FILES) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onSeedDemoLibrary = {
-                            scope.launch {
-                                container.mediaLibraryRepository.seedShowcaseDemoLibrary()
-                            }
-                        }
-                    )
-                }
-
-                composable(Routes.FILES) {
-                    NasFilesScreen(
-                        servers = servers,
-                        tmdbApiKey = settings.tmdbApiKey,
-                        smbNasClient = container.smbNasClient,
-                        libraryRepository = container.mediaLibraryRepository,
-                        onOpenMediaDetail = { id -> navController.navigate(Routes.detail(id)) }
-                    )
-                }
-
-                composable(Routes.SETTINGS) {
-                    SettingsScreen(
-                        settings = settings,
-                        settingsRepository = container.settingsRepository
-                    )
-                }
-
-                composable(
-                    route = Routes.DETAIL,
-                    arguments = listOf(navArgument("mediaId") { type = NavType.LongType })
-                ) { backStack ->
-                    val mediaId = backStack.arguments?.getLong("mediaId") ?: 0L
-                    val mediaItem by container.mediaLibraryRepository
-                        .observeMediaById(mediaId)
-                        .collectAsState(initial = null)
-
-                    MediaDetailScreen(
-                        mediaItem = mediaItem,
-                        settings = settings,
-                        subtitleRepository = container.onlineSubtitleRepository,
-                        onPlay = { fromStart ->
-                            navController.navigate(Routes.player(mediaId, fromStart))
-                        },
-                        onToggleWatched = { item ->
-                            scope.launch {
-                                container.mediaLibraryRepository.setWatched(item.id, !item.isWatched)
-                            }
-                        },
-                        onAttachSubtitlePath = { subPath ->
-                            scope.launch {
-                                container.mediaLibraryRepository.attachExternalSubtitle(mediaId, subPath)
-                            }
-                        },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-
-                composable(
-                    route = Routes.PLAYER,
-                    arguments = listOf(
-                        navArgument("mediaId") { type = NavType.LongType },
-                        navArgument("fromStart") {
-                            type = NavType.BoolType
-                            defaultValue = false
-                        }
-                    )
-                ) { backStack ->
-                    val mediaId = backStack.arguments?.getLong("mediaId") ?: 0L
-                    val fromStart = backStack.arguments?.getBoolean("fromStart") ?: false
-                    val mediaItem by container.mediaLibraryRepository
-                        .observeMediaById(mediaId)
-                        .collectAsState(initial = null)
-
-                    PlayerScreen(
-                        mediaItem = mediaItem,
-                        startFromBeginning = fromStart,
-                        settings = settings,
-                        dataSourceFactory = container.compositeDataSourceFactory,
-                        subtitleRepository = container.onlineSubtitleRepository,
-                        onSaveProgress = { pos, dur ->
-                            scope.launch {
-                                container.mediaLibraryRepository.updateProgress(mediaId, pos, dur)
-                            }
-                        },
-                        onAttachSubtitlePath = { subPath ->
-                            scope.launch {
-                                container.mediaLibraryRepository.attachExternalSubtitle(mediaId, subPath)
-                            }
-                        },
-                        onExitPlayer = { navController.popBackStack() }
-                    )
-                }
-            }
-
-            // Floating Infuse-style Apple TV top pill bar
             if (showTopBar) {
                 InfuseTopNavigationBar(
                     currentRoute = currentRoute,
+                    homeTabRequester = homeTabRequester,
+                    filesTabRequester = filesTabRequester,
+                    settingsTabRequester = settingsTabRequester,
+                    downTargetRequester = activeContentRequester,
                     onSelectRoute = { target ->
                         if (currentRoute != target) {
+                            Log.d(FOCUS_LOG_TAG, "Navigating top tab -> $target")
                             navController.navigate(target) {
                                 popUpTo(Routes.HOME) { saveState = true }
                                 launchSingleTop = true
@@ -199,10 +128,129 @@ fun TvForNasApp(container: AppContainer) {
                         }
                     },
                     modifier = Modifier
-                        .align(Alignment.TopStart)
                         .fillMaxWidth()
-                        .padding(horizontal = 48.dp, vertical = 22.dp)
+                        .padding(horizontal = 48.dp, vertical = 18.dp)
                 )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = Routes.HOME,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    composable(Routes.HOME) {
+                        HomeScreen(
+                            allMedia = allMedia,
+                            continueWatching = continueWatching,
+                            entryFocusRequester = homeContentRequester,
+                            topBarFocusRequester = homeTabRequester,
+                            onOpenMediaDetail = { id -> navController.navigate(Routes.detail(id)) },
+                            onQuickPlayMedia = { id -> navController.navigate(Routes.player(id, fromStart = false)) },
+                            onNavigateToNasSetup = {
+                                navController.navigate(Routes.FILES) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onSeedDemoLibrary = {
+                                scope.launch {
+                                    container.mediaLibraryRepository.seedShowcaseDemoLibrary()
+                                }
+                            }
+                        )
+                    }
+
+                    composable(Routes.FILES) {
+                        NasFilesScreen(
+                            servers = servers,
+                            tmdbApiKey = settings.tmdbApiKey,
+                            smbNasClient = container.smbNasClient,
+                            libraryRepository = container.mediaLibraryRepository,
+                            entryFocusRequester = filesContentRequester,
+                            topBarFocusRequester = filesTabRequester,
+                            onOpenMediaDetail = { id -> navController.navigate(Routes.detail(id)) }
+                        )
+                    }
+
+                    composable(Routes.SETTINGS) {
+                        SettingsScreen(
+                            settings = settings,
+                            settingsRepository = container.settingsRepository,
+                            entryFocusRequester = settingsContentRequester,
+                            topBarFocusRequester = settingsTabRequester
+                        )
+                    }
+
+                    composable(
+                        route = Routes.DETAIL,
+                        arguments = listOf(navArgument("mediaId") { type = NavType.LongType })
+                    ) { backStack ->
+                        val mediaId = backStack.arguments?.getLong("mediaId") ?: 0L
+                        val mediaItem by container.mediaLibraryRepository
+                            .observeMediaById(mediaId)
+                            .collectAsState(initial = null)
+
+                        MediaDetailScreen(
+                            mediaItem = mediaItem,
+                            settings = settings,
+                            subtitleRepository = container.onlineSubtitleRepository,
+                            onPlay = { fromStart ->
+                                navController.navigate(Routes.player(mediaId, fromStart))
+                            },
+                            onToggleWatched = { item ->
+                                scope.launch {
+                                    container.mediaLibraryRepository.setWatched(item.id, !item.isWatched)
+                                }
+                            },
+                            onAttachSubtitlePath = { subPath ->
+                                scope.launch {
+                                    container.mediaLibraryRepository.attachExternalSubtitle(mediaId, subPath)
+                                }
+                            },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = Routes.PLAYER,
+                        arguments = listOf(
+                            navArgument("mediaId") { type = NavType.LongType },
+                            navArgument("fromStart") {
+                                type = NavType.BoolType
+                                defaultValue = false
+                            }
+                        )
+                    ) { backStack ->
+                        val mediaId = backStack.arguments?.getLong("mediaId") ?: 0L
+                        val fromStart = backStack.arguments?.getBoolean("fromStart") ?: false
+                        val mediaItem by container.mediaLibraryRepository
+                            .observeMediaById(mediaId)
+                            .collectAsState(initial = null)
+
+                        PlayerScreen(
+                            mediaItem = mediaItem,
+                            startFromBeginning = fromStart,
+                            settings = settings,
+                            dataSourceFactory = container.compositeDataSourceFactory,
+                            subtitleRepository = container.onlineSubtitleRepository,
+                            onSaveProgress = { pos, dur ->
+                                scope.launch {
+                                    container.mediaLibraryRepository.updateProgress(mediaId, pos, dur)
+                                }
+                            },
+                            onAttachSubtitlePath = { subPath ->
+                                scope.launch {
+                                    container.mediaLibraryRepository.attachExternalSubtitle(mediaId, subPath)
+                                }
+                            },
+                            onExitPlayer = { navController.popBackStack() }
+                        )
+                    }
+                }
             }
         }
     }
@@ -211,16 +259,19 @@ fun TvForNasApp(container: AppContainer) {
 @Composable
 private fun InfuseTopNavigationBar(
     currentRoute: String?,
+    homeTabRequester: FocusRequester,
+    filesTabRequester: FocusRequester,
+    settingsTabRequester: FocusRequester,
+    downTargetRequester: FocusRequester,
     onSelectRoute: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        // Brand Logo
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(modifier = modifier) {
+        // Brand Logo on the left
+        Row(
+            modifier = Modifier.align(Alignment.CenterStart),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -243,35 +294,45 @@ private fun InfuseTopNavigationBar(
             )
         }
 
-        // Glassmorphic Center Nav Pills
+        // Centered Apple TV / Infuse Glassmorphic Pill Bar with explicit Down focus routing
         Row(
             modifier = Modifier
+                .align(Alignment.Center)
                 .clip(RoundedCornerShape(16.dp))
                 .background(InfuseColors.SurfaceGlass)
                 .border(1.dp, InfuseColors.BorderSubtle, RoundedCornerShape(16.dp))
                 .padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             TvFocusButton(
                 text = "媒体库",
                 icon = Icons.Default.VideoLibrary,
                 isSelected = currentRoute == Routes.HOME,
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
-                onClick = { onSelectRoute(Routes.HOME) }
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 9.dp),
+                onClick = { onSelectRoute(Routes.HOME) },
+                modifier = Modifier
+                    .focusRequester(homeTabRequester)
+                    .focusProperties { down = downTargetRequester }
             )
             TvFocusButton(
                 text = "NAS 文件",
                 icon = Icons.Default.Folder,
                 isSelected = currentRoute == Routes.FILES,
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
-                onClick = { onSelectRoute(Routes.FILES) }
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 9.dp),
+                onClick = { onSelectRoute(Routes.FILES) },
+                modifier = Modifier
+                    .focusRequester(filesTabRequester)
+                    .focusProperties { down = downTargetRequester }
             )
             TvFocusButton(
                 text = "设置与杜比诊断",
                 icon = Icons.Default.Settings,
                 isSelected = currentRoute == Routes.SETTINGS,
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
-                onClick = { onSelectRoute(Routes.SETTINGS) }
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 9.dp),
+                onClick = { onSelectRoute(Routes.SETTINGS) },
+                modifier = Modifier
+                    .focusRequester(settingsTabRequester)
+                    .focusProperties { down = downTargetRequester }
             )
         }
     }

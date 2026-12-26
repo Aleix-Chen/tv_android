@@ -15,10 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -33,6 +34,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -52,6 +56,8 @@ import com.aleix.tvfornas.ui.theme.InfuseColors
 fun HomeScreen(
     allMedia: List<MediaItemEntity>,
     continueWatching: List<MediaItemEntity>,
+    entryFocusRequester: FocusRequester,
+    topBarFocusRequester: FocusRequester,
     onOpenMediaDetail: (Long) -> Unit,
     onQuickPlayMedia: (Long) -> Unit,
     onNavigateToNasSetup: () -> Unit,
@@ -60,11 +66,18 @@ fun HomeScreen(
     var spotlightItem by remember(allMedia) {
         mutableStateOf(continueWatching.firstOrNull() ?: allMedia.firstOrNull())
     }
+    val firstCarouselCardRequester = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
 
     LaunchedEffect(allMedia, continueWatching) {
         if (spotlightItem == null || allMedia.none { it.id == spotlightItem?.id }) {
             spotlightItem = continueWatching.firstOrNull() ?: allMedia.firstOrNull()
         }
+    }
+
+    // Request initial focus into the main content on launch so TV remote works immediately
+    LaunchedEffect(allMedia.isEmpty()) {
+        runCatching { entryFocusRequester.requestFocus() }
     }
 
     val dolbyAnd4kItems = remember(allMedia) {
@@ -97,13 +110,12 @@ fun HomeScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(470.dp)
+                            .height(430.dp)
                     )
-                    // Left-to-right & top-to-bottom cinema vignette
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(475.dp)
+                            .height(435.dp)
                             .background(
                                 Brush.horizontalGradient(
                                     0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.94f),
@@ -115,11 +127,11 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(475.dp)
+                            .height(435.dp)
                             .background(
                                 Brush.verticalGradient(
-                                    0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.45f),
-                                    0.65f to InfuseColors.BackgroundObsidian.copy(alpha = 0.55f),
+                                    0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.35f),
+                                    0.65f to InfuseColors.BackgroundObsidian.copy(alpha = 0.60f),
                                     1.0f to InfuseColors.BackgroundObsidian
                                 )
                             )
@@ -130,6 +142,8 @@ fun HomeScreen(
 
         if (allMedia.isEmpty()) {
             EmptyLibraryWelcomeCard(
+                entryFocusRequester = entryFocusRequester,
+                topBarFocusRequester = topBarFocusRequester,
                 onNavigateToNasSetup = onNavigateToNasSetup,
                 onSeedDemoLibrary = onSeedDemoLibrary,
                 modifier = Modifier
@@ -137,74 +151,100 @@ fun HomeScreen(
                     .padding(horizontal = 56.dp)
             )
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 86.dp, bottom = 52.dp)
+            val hasAnyCarousel = continueWatching.isNotEmpty() ||
+                dolbyAnd4kItems.isNotEmpty() ||
+                movies.isNotEmpty() ||
+                tvShows.isNotEmpty()
+
+            // Determine which section owns the very first carousel card so Hero Down arrow jumps straight to it
+            val firstSection = when {
+                continueWatching.isNotEmpty() -> "cw"
+                dolbyAnd4kItems.isNotEmpty() -> "dolby"
+                movies.isNotEmpty() -> "movies"
+                tvShows.isNotEmpty() -> "tv"
+                else -> ""
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(top = 8.dp, bottom = 52.dp)
             ) {
-                // Hero Spotlight Header
                 spotlightItem?.let { hero ->
-                    item(key = "hero_banner") {
-                        HeroSpotlightSection(
-                            item = hero,
-                            onPlay = { onQuickPlayMedia(hero.id) },
-                            onDetails = { onOpenMediaDetail(hero.id) }
-                        )
-                    }
+                    HeroSpotlightSection(
+                        item = hero,
+                        entryFocusRequester = entryFocusRequester,
+                        topBarFocusRequester = topBarFocusRequester,
+                        downCarouselRequester = if (hasAnyCarousel) firstCarouselCardRequester else null,
+                        onPlay = { onQuickPlayMedia(hero.id) },
+                        onDetails = { onOpenMediaDetail(hero.id) }
+                    )
                 }
 
                 if (continueWatching.isNotEmpty()) {
-                    item(key = "row_continue") {
-                        SectionTitle("继续观看")
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 48.dp),
-                            horizontalArrangement = Arrangement.spacedBy(20.dp)
-                        ) {
-                            items(continueWatching, key = { "cw_${it.id}" }) { item ->
-                                InfuseContinueWatchingCard(
-                                    item = item,
-                                    onFocused = { spotlightItem = it },
-                                    onClick = { onQuickPlayMedia(item.id) }
-                                )
-                            }
+                    SectionTitle("继续观看")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 48.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        itemsIndexed(continueWatching, key = { _, it -> "cw_${it.id}" }) { index, item ->
+                            InfuseContinueWatchingCard(
+                                item = item,
+                                onFocused = { spotlightItem = it },
+                                onClick = { onQuickPlayMedia(item.id) },
+                                modifier = if (firstSection == "cw" && index == 0) {
+                                    Modifier
+                                        .focusRequester(firstCarouselCardRequester)
+                                        .focusProperties { up = entryFocusRequester }
+                                } else if (firstSection == "cw") {
+                                    Modifier.focusProperties { up = entryFocusRequester }
+                                } else {
+                                    Modifier
+                                }
+                            )
                         }
-                        Spacer(Modifier.height(28.dp))
                     }
+                    Spacer(Modifier.height(28.dp))
                 }
 
                 if (dolbyAnd4kItems.isNotEmpty()) {
-                    item(key = "row_4k_dolby") {
-                        SectionTitle("4K 杜比视界与高动态典藏")
-                        PosterRow(
-                            items = dolbyAnd4kItems,
-                            onFocused = { spotlightItem = it },
-                            onOpenDetail = onOpenMediaDetail
-                        )
-                        Spacer(Modifier.height(28.dp))
-                    }
+                    SectionTitle("4K 杜比视界与高动态典藏")
+                    PosterRow(
+                        items = dolbyAnd4kItems,
+                        isTopRow = firstSection == "dolby",
+                        firstCardRequester = firstCarouselCardRequester,
+                        upTargetRequester = entryFocusRequester,
+                        onFocused = { spotlightItem = it },
+                        onOpenDetail = onOpenMediaDetail
+                    )
+                    Spacer(Modifier.height(28.dp))
                 }
 
                 if (movies.isNotEmpty()) {
-                    item(key = "row_movies") {
-                        SectionTitle("电影 (${movies.size})")
-                        PosterRow(
-                            items = movies,
-                            onFocused = { spotlightItem = it },
-                            onOpenDetail = onOpenMediaDetail
-                        )
-                        Spacer(Modifier.height(28.dp))
-                    }
+                    SectionTitle("电影 (${movies.size})")
+                    PosterRow(
+                        items = movies,
+                        isTopRow = firstSection == "movies",
+                        firstCardRequester = firstCarouselCardRequester,
+                        upTargetRequester = entryFocusRequester,
+                        onFocused = { spotlightItem = it },
+                        onOpenDetail = onOpenMediaDetail
+                    )
+                    Spacer(Modifier.height(28.dp))
                 }
 
                 if (tvShows.isNotEmpty()) {
-                    item(key = "row_tv") {
-                        SectionTitle("剧集 (${tvShows.size})")
-                        PosterRow(
-                            items = tvShows,
-                            onFocused = { spotlightItem = it },
-                            onOpenDetail = onOpenMediaDetail
-                        )
-                        Spacer(Modifier.height(28.dp))
-                    }
+                    SectionTitle("剧集 (${tvShows.size})")
+                    PosterRow(
+                        items = tvShows,
+                        isTopRow = firstSection == "tv",
+                        firstCardRequester = firstCarouselCardRequester,
+                        upTargetRequester = entryFocusRequester,
+                        onFocused = { spotlightItem = it },
+                        onOpenDetail = onOpenMediaDetail
+                    )
+                    Spacer(Modifier.height(28.dp))
                 }
             }
         }
@@ -214,13 +254,16 @@ fun HomeScreen(
 @Composable
 private fun HeroSpotlightSection(
     item: MediaItemEntity,
+    entryFocusRequester: FocusRequester,
+    topBarFocusRequester: FocusRequester,
+    downCarouselRequester: FocusRequester?,
     onPlay: () -> Unit,
     onDetails: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 48.dp, end = 48.dp, top = 10.dp, bottom = 28.dp)
+            .padding(start = 48.dp, end = 48.dp, top = 6.dp, bottom = 24.dp)
             .widthIn(max = 680.dp)
     ) {
         Row(
@@ -235,12 +278,12 @@ private fun HeroSpotlightSection(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         Text(
             text = item.title,
             color = Color.White,
-            fontSize = 36.sp,
+            fontSize = 34.sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -265,7 +308,7 @@ private fun HeroSpotlightSection(
         }
 
         if (item.overview.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = item.overview,
                 color = InfuseColors.TextSecondary,
@@ -277,18 +320,32 @@ private fun HeroSpotlightSection(
             )
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             TvFocusButton(
                 text = if (item.lastPositionMs > 5_000L) "继续播放" else "立即播放",
                 icon = Icons.Default.PlayArrow,
                 isPrimary = true,
-                onClick = onPlay
+                onClick = onPlay,
+                modifier = Modifier
+                    .focusRequester(entryFocusRequester)
+                    .focusProperties {
+                        up = topBarFocusRequester
+                        if (downCarouselRequester != null) {
+                            down = downCarouselRequester
+                        }
+                    }
             )
             TvFocusButton(
                 text = "详情与在线字幕",
-                onClick = onDetails
+                onClick = onDetails,
+                modifier = Modifier.focusProperties {
+                    up = topBarFocusRequester
+                    if (downCarouselRequester != null) {
+                        down = downCarouselRequester
+                    }
+                }
             )
         }
     }
@@ -308,6 +365,9 @@ private fun SectionTitle(title: String) {
 @Composable
 private fun PosterRow(
     items: List<MediaItemEntity>,
+    isTopRow: Boolean,
+    firstCardRequester: FocusRequester,
+    upTargetRequester: FocusRequester,
     onFocused: (MediaItemEntity) -> Unit,
     onOpenDetail: (Long) -> Unit
 ) {
@@ -315,11 +375,18 @@ private fun PosterRow(
         contentPadding = PaddingValues(horizontal = 48.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        items(items, key = { it.id }) { media ->
+        itemsIndexed(items, key = { _, it -> it.id }) { index, media ->
             InfusePosterCard(
                 item = media,
                 onFocused = onFocused,
-                onClick = { onOpenDetail(media.id) }
+                onClick = { onOpenDetail(media.id) },
+                modifier = when {
+                    isTopRow && index == 0 -> Modifier
+                        .focusRequester(firstCardRequester)
+                        .focusProperties { up = upTargetRequester }
+                    isTopRow -> Modifier.focusProperties { up = upTargetRequester }
+                    else -> Modifier
+                }
             )
         }
     }
@@ -327,12 +394,14 @@ private fun PosterRow(
 
 @Composable
 private fun EmptyLibraryWelcomeCard(
+    entryFocusRequester: FocusRequester,
+    topBarFocusRequester: FocusRequester,
     onNavigateToNasSetup: () -> Unit,
     onSeedDemoLibrary: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(0.76f),
+        modifier = modifier.fillMaxWidth(0.82f),
         shape = RoundedCornerShape(24.dp),
         color = InfuseColors.SurfaceDark,
         border = BorderStroke(1.dp, InfuseColors.BorderSubtle)
@@ -368,12 +437,16 @@ private fun EmptyLibraryWelcomeCard(
                     text = "连接局域网 SMB NAS",
                     icon = Icons.Default.AddLink,
                     isPrimary = true,
-                    onClick = onNavigateToNasSetup
+                    onClick = onNavigateToNasSetup,
+                    modifier = Modifier
+                        .focusRequester(entryFocusRequester)
+                        .focusProperties { up = topBarFocusRequester }
                 )
                 TvFocusButton(
                     text = "加载 4K 开源演示片源（免 NAS 立即调试）",
                     icon = Icons.Default.AutoAwesome,
-                    onClick = onSeedDemoLibrary
+                    onClick = onSeedDemoLibrary,
+                    modifier = Modifier.focusProperties { up = topBarFocusRequester }
                 )
             }
         }

@@ -2,7 +2,6 @@ package com.aleix.tvfornas.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,12 +43,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +64,6 @@ import com.aleix.tvfornas.data.nas.SmbNasClient
 import com.aleix.tvfornas.ui.components.FormatBadgePill
 import com.aleix.tvfornas.ui.components.TvFocusButton
 import com.aleix.tvfornas.ui.components.formatFileSize
-import com.aleix.tvfornas.ui.components.isConfirmKey
 import com.aleix.tvfornas.ui.theme.InfuseColors
 import kotlinx.coroutines.launch
 
@@ -76,6 +73,8 @@ fun NasFilesScreen(
     tmdbApiKey: String,
     smbNasClient: SmbNasClient,
     libraryRepository: MediaLibraryRepository,
+    entryFocusRequester: FocusRequester,
+    topBarFocusRequester: FocusRequester,
     onOpenMediaDetail: (Long) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -121,7 +120,7 @@ fun NasFilesScreen(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 88.dp, start = 48.dp, end = 48.dp, bottom = 32.dp),
+            .padding(top = 8.dp, start = 48.dp, end = 48.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // Left Sidebar: SMB NAS Servers & Actions
@@ -152,7 +151,10 @@ fun NasFilesScreen(
                     icon = Icons.Default.Add,
                     isPrimary = true,
                     onClick = { showAddServerDialog = true },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(entryFocusRequester)
+                        .focusProperties { up = topBarFocusRequester }
                 )
 
                 Spacer(Modifier.height(10.dp))
@@ -243,12 +245,14 @@ fun NasFilesScreen(
                                     onClick = {
                                         val parent = currentPath.trim('/').substringBeforeLast('/', "")
                                         loadFolder(activeServer, parent)
-                                    }
+                                    },
+                                    modifier = Modifier.focusProperties { up = topBarFocusRequester }
                                 )
                             }
                             TvFocusButton(
                                 text = if (isScanningLibrary) "刮削中..." else "扫描刮削至海报墙",
                                 icon = Icons.Default.Refresh,
+                                modifier = Modifier.focusProperties { up = topBarFocusRequester },
                                 onClick = {
                                     if (isScanningLibrary) return@TvFocusButton
                                     scope.launch {
@@ -374,42 +378,33 @@ private fun ServerListRow(
 ) {
     var focused by remember { mutableStateOf(false) }
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && isConfirmKey(event.key)) {
-                    onSelect()
-                    true
-                } else {
-                    false
-                }
-            }
-            .focusable()
-            .clickable { onSelect() },
-        shape = RoundedCornerShape(12.dp),
-        color = when {
-            focused -> Color(0xFF273046)
-            isSelected -> Color(0x28F5A623)
-            else -> InfuseColors.SurfaceElevated
-        },
-        border = BorderStroke(
-            width = if (focused || isSelected) 1.8.dp else 1.dp,
-            color = when {
-                focused -> InfuseColors.AmberGlow
-                isSelected -> InfuseColors.AmberPrimary
-                else -> InfuseColors.BorderSubtle
-            }
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .onFocusChanged { focused = it.hasFocus }
+                .clickable { onSelect() },
+            shape = RoundedCornerShape(12.dp),
+            color = when {
+                focused -> Color(0xFF273046)
+                isSelected -> Color(0x28F5A623)
+                else -> InfuseColors.SurfaceElevated
+            },
+            border = BorderStroke(
+                width = if (focused || isSelected) 2.dp else 1.dp,
+                color = when {
+                    focused -> InfuseColors.AmberGlow
+                    isSelected -> InfuseColors.AmberPrimary
+                    else -> InfuseColors.BorderSubtle
+                }
+            )
         ) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -437,15 +432,13 @@ private fun ServerListRow(
                     )
                 }
             }
-            Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = "删除服务器",
-                tint = InfuseColors.TextMuted,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable { onDelete() }
-            )
         }
+
+        TvFocusButton(
+            text = "删",
+            icon = Icons.Default.Delete,
+            onClick = onDelete
+        )
     }
 }
 
@@ -462,16 +455,7 @@ private fun FileBrowserRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp && isConfirmKey(event.key)) {
-                    onClick()
-                    true
-                } else {
-                    false
-                }
-            }
-            .focusable()
+            .onFocusChanged { focused = it.hasFocus }
             .clickable { onClick() },
         shape = RoundedCornerShape(12.dp),
         color = if (focused) Color(0xFF242D40) else InfuseColors.SurfaceElevated,
@@ -541,7 +525,7 @@ private fun AddSmbServerDialog(
 ) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("家庭 NAS") }
-    var host by remember { mutableStateOf("192.168.1.") }
+    var host by remember { mutableStateOf("192.168.31.") }
     var port by remember { mutableStateOf("445") }
     var shareName by remember { mutableStateOf("video") }
     var basePath by remember { mutableStateOf("") }
