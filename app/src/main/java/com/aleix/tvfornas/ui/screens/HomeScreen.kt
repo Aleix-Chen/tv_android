@@ -1,42 +1,24 @@
 package com.aleix.tvfornas.ui.screens
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddLink
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import com.aleix.tvfornas.ui.components.LibraryArtwork
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -45,349 +27,283 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.aleix.tvfornas.data.local.MediaItemEntity
+import com.aleix.tvfornas.data.local.*
+import com.aleix.tvfornas.data.settings.AppSettings
+import com.aleix.tvfornas.data.settings.LibraryOption
+import com.aleix.tvfornas.data.settings.Shelf
 import com.aleix.tvfornas.ui.components.FormatBadgePill
-import com.aleix.tvfornas.ui.components.InfuseContinueWatchingCard
-import com.aleix.tvfornas.ui.components.InfusePosterCard
 import com.aleix.tvfornas.ui.components.TvFocusButton
 import com.aleix.tvfornas.ui.theme.InfuseColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class Section(val label: String) {
+    ALL("全部"), MOVIES("电影"), SERIES("电视剧"), COLLECTIONS("合集"), NEXT("接着看")
+}
+
+private val compact = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
 
 @Composable
 fun HomeScreen(
-    allMedia: List<MediaItemEntity>,
-    continueWatching: List<MediaItemEntity>,
+    library: LibraryIndex?,
+    settings: AppSettings,
     entryFocusRequester: FocusRequester,
     topBarFocusRequester: FocusRequester,
     onOpenMediaDetail: (Long) -> Unit,
     onQuickPlayMedia: (Long) -> Unit,
     onNavigateToNasSetup: () -> Unit,
-    onSeedDemoLibrary: () -> Unit
+    onSeedDemoLibrary: () -> Unit,
+    onSwitchView: () -> Unit
 ) {
-    var spotlightItem by remember(allMedia) {
-        mutableStateOf(continueWatching.firstOrNull() ?: allMedia.firstOrNull())
+    if (library == null) return
+    val empty = library.latest.isEmpty()
+    val grid = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val options = settings.library
+    val list = LibraryOption.LIST in options
+    var section by rememberSaveable { mutableStateOf(Section.ALL) }
+    var collection by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastCard by rememberSaveable { mutableStateOf<String?>(null) }
+    val returnFocus = remember { FocusRequester() }
+    val cards = when (section) {
+        Section.ALL -> library.latest
+        Section.MOVIES -> library.movies
+        Section.SERIES -> library.series
+        Section.NEXT -> library.upNext
+        Section.COLLECTIONS -> library.groups[collection] ?: library.collections
     }
-    val firstCarouselCardRequester = remember { FocusRequester() }
-    val scrollState = rememberScrollState()
-
-    LaunchedEffect(allMedia, continueWatching) {
-        if (spotlightItem == null || allMedia.none { it.id == spotlightItem?.id }) {
-            spotlightItem = continueWatching.firstOrNull() ?: allMedia.firstOrNull()
-        }
+    fun select(target: Section, group: String? = null) {
+        section = target
+        collection = group
+        lastCard = null
+        scope.launch { grid.scrollToItem(0) }
     }
-
-    // Request initial focus into the main content on launch so TV remote works immediately
-    LaunchedEffect(allMedia.isEmpty()) {
-        runCatching { entryFocusRequester.requestFocus() }
+    BackHandler(collection != null) {
+        select(Section.COLLECTIONS)
+        entryFocusRequester.requestFocus()
     }
-
-    val dolbyAnd4kItems = remember(allMedia) {
-        allMedia.filter { item ->
-            item.badges.any {
-                it == "4K" || it == "8K" || it.contains("Dolby", ignoreCase = true) ||
-                    it.contains("HDR", ignoreCase = true) || it == "TrueHD"
+    LaunchedEffect(empty) {
+        if (lastCard != null && !empty) {
+            val position = cards.indexOfFirst { it.key == lastCard }
+            if (position >= 0) {
+                grid.scrollToItem(position)
+                withFrameNanos { }
+                if (runCatching { returnFocus.requestFocus() }.isSuccess) return@LaunchedEffect
             }
         }
+        entryFocusRequester.requestFocus()
     }
-    val movies = remember(allMedia) { allMedia.filter { !it.isTvShow } }
-    val tvShows = remember(allMedia) { allMedia.filter { it.isTvShow } }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(InfuseColors.BackgroundObsidian)
-    ) {
-        // Dynamic Full-Bleed Infuse Backdrop crossfading as TV remote focus moves across posters
-        Crossfade(
-            targetState = spotlightItem?.backdropUrl ?: spotlightItem?.posterUrl,
-            animationSpec = tween(420),
-            label = "heroBackdrop"
-        ) { imageUrl ->
-            if (!imageUrl.isNullOrBlank()) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    AsyncImage(
-                        model = imageUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(430.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(435.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.94f),
-                                    0.48f to InfuseColors.BackgroundObsidian.copy(alpha = 0.68f),
-                                    1.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.20f)
-                                )
-                            )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(435.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.35f),
-                                    0.65f to InfuseColors.BackgroundObsidian.copy(alpha = 0.60f),
-                                    1.0f to InfuseColors.BackgroundObsidian
-                                )
-                            )
-                    )
-                }
-            }
+    if (empty) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            EmptyLibraryWelcomeCard(entryFocusRequester, topBarFocusRequester, onNavigateToNasSetup, onSeedDemoLibrary)
         }
+        return
+    }
 
-        if (allMedia.isEmpty()) {
-            EmptyLibraryWelcomeCard(
-                entryFocusRequester = entryFocusRequester,
-                topBarFocusRequester = topBarFocusRequester,
-                onNavigateToNasSetup = onNavigateToNasSetup,
-                onSeedDemoLibrary = onSeedDemoLibrary,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 56.dp)
+    val shelf = remember(library, settings.shelf, settings.shelfSince) {
+        library.shelf(settings.shelf, settings.shelfSince)
+    }
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val pageIndex = page.coerceIn(0, shelf.lastIndex.coerceAtLeast(0))
+    var preview by remember(section, collection) { mutableStateOf<LibraryCard?>(null) }
+    val featured = preview ?: shelf.getOrNull(pageIndex) ?: cards.firstOrNull() ?: library.latest.first()
+    val showShelf = settings.shelf != Shelf.OFF
+    val heroFocus = remember { FocusRequester() }
+    Column(Modifier.fillMaxSize()) {
+        if (showShelf) {
+            val heading = when {
+                preview != null -> collection ?: section.label
+                shelf.isEmpty() -> "媒体库精选"
+                else -> settings.shelf.label
+            }
+            Spotlight(featured, heading, options, pageIndex, if (preview == null) shelf.size else 0,
+                modifier = Modifier.fillMaxHeight(0.34f).fillMaxWidth()
+                    .onFocusChanged { if (it.hasFocus) preview = null }
+                    .focusProperties { up = topBarFocusRequester },
+                focus = heroFocus,
+                onPlay = { onQuickPlayMedia(featured.item.id) },
+                onDetail = { onOpenMediaDetail(featured.item.id) },
+                onPage = { page = (pageIndex + it + shelf.size) % shelf.size }
             )
-        } else {
-            val hasAnyCarousel = continueWatching.isNotEmpty() ||
-                dolbyAnd4kItems.isNotEmpty() ||
-                movies.isNotEmpty() ||
-                tvShows.isNotEmpty()
-
-            // Determine which section owns the very first carousel card so Hero Down arrow jumps straight to it
-            val firstSection = when {
-                continueWatching.isNotEmpty() -> "cw"
-                dolbyAnd4kItems.isNotEmpty() -> "dolby"
-                movies.isNotEmpty() -> "movies"
-                tvShows.isNotEmpty() -> "tv"
-                else -> ""
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .padding(top = 8.dp, bottom = 52.dp)
-            ) {
-                spotlightItem?.let { hero ->
-                    HeroSpotlightSection(
-                        item = hero,
-                        entryFocusRequester = entryFocusRequester,
-                        topBarFocusRequester = topBarFocusRequester,
-                        downCarouselRequester = if (hasAnyCarousel) firstCarouselCardRequester else null,
-                        onPlay = { onQuickPlayMedia(hero.id) },
-                        onDetails = { onOpenMediaDetail(hero.id) }
-                    )
-                }
-
-                if (continueWatching.isNotEmpty()) {
-                    SectionTitle("继续观看")
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 48.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp)
-                    ) {
-                        itemsIndexed(continueWatching, key = { _, it -> "cw_${it.id}" }) { index, item ->
-                            InfuseContinueWatchingCard(
-                                item = item,
-                                onFocused = { spotlightItem = it },
-                                onClick = { onQuickPlayMedia(item.id) },
-                                modifier = if (firstSection == "cw" && index == 0) {
-                                    Modifier
-                                        .focusRequester(firstCarouselCardRequester)
-                                        .focusProperties { up = entryFocusRequester }
-                                } else if (firstSection == "cw") {
-                                    Modifier.focusProperties { up = entryFocusRequester }
-                                } else {
-                                    Modifier
-                                }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(28.dp))
-                }
-
-                if (dolbyAnd4kItems.isNotEmpty()) {
-                    SectionTitle("4K 杜比视界与高动态典藏")
-                    PosterRow(
-                        items = dolbyAnd4kItems,
-                        isTopRow = firstSection == "dolby",
-                        firstCardRequester = firstCarouselCardRequester,
-                        upTargetRequester = entryFocusRequester,
-                        onFocused = { spotlightItem = it },
-                        onOpenDetail = onOpenMediaDetail
-                    )
-                    Spacer(Modifier.height(28.dp))
-                }
-
-                if (movies.isNotEmpty()) {
-                    SectionTitle("电影 (${movies.size})")
-                    PosterRow(
-                        items = movies,
-                        isTopRow = firstSection == "movies",
-                        firstCardRequester = firstCarouselCardRequester,
-                        upTargetRequester = entryFocusRequester,
-                        onFocused = { spotlightItem = it },
-                        onOpenDetail = onOpenMediaDetail
-                    )
-                    Spacer(Modifier.height(28.dp))
-                }
-
-                if (tvShows.isNotEmpty()) {
-                    SectionTitle("剧集 (${tvShows.size})")
-                    PosterRow(
-                        items = tvShows,
-                        isTopRow = firstSection == "tv",
-                        firstCardRequester = firstCarouselCardRequester,
-                        upTargetRequester = entryFocusRequester,
-                        onFocused = { spotlightItem = it },
-                        onOpenDetail = onOpenMediaDetail
-                    )
-                    Spacer(Modifier.height(28.dp))
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun HeroSpotlightSection(
-    item: MediaItemEntity,
-    entryFocusRequester: FocusRequester,
-    topBarFocusRequester: FocusRequester,
-    downCarouselRequester: FocusRequester?,
-    onPlay: () -> Unit,
-    onDetails: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 48.dp, end = 48.dp, top = 6.dp, bottom = 24.dp)
-            .widthIn(max = 680.dp)
-    ) {
         Row(
+            Modifier.fillMaxWidth().padding(horizontal = 38.dp, vertical = 8.dp)
+                .onFocusChanged { if (it.hasFocus) preview = null }
+                .focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            item.badges.take(5).forEach { badge ->
-                FormatBadgePill(badge = badge)
+            Section.entries.forEach { tab ->
+                TvFocusButton(
+                    text = tab.label,
+                    isSelected = tab == section,
+                    contentPadding = compact,
+                    modifier = Modifier.then(if (tab == Section.ALL) Modifier.focusRequester(entryFocusRequester) else Modifier)
+                        .focusProperties { up = if (showShelf) heroFocus else topBarFocusRequester },
+                    onClick = { select(tab) }
+                )
             }
-            if (item.externalSubtitlePath != null) {
-                FormatBadgePill(badge = "外挂字幕已就绪")
+            Text(listOfNotNull(collection, "${cards.size} 项").joinToString("  /  "),
+                modifier = Modifier.weight(1f).padding(start = 6.dp), fontSize = 13.sp,
+                color = InfuseColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TvFocusButton(if (list) "海报" else "清单", onClick = onSwitchView, contentPadding = compact,
+                icon = if (list) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList)
+        }
+        if (cards.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(when (section) {
+                    Section.NEXT -> "还没有播放记录，开始播放后可在这里续看。"
+                    Section.COLLECTIONS -> "还没有合集，在设置中配置 TMDB 后可按系列和类型浏览。"
+                    else -> "这里还没有${section.label}，请在 NAS 文件中更新媒体库。"
+                }, color = InfuseColors.TextSecondary)
             }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        Text(
-            text = item.title,
-            color = Color.White,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        val metaLine = buildList {
-            item.episodeTag?.let { add(it) }
-            item.year?.let { add("${it}年") }
-            item.runtimeMinutes?.let { add("${it} 分钟") }
-            if (item.rating > 0.0) add("TMDB ★ %.1f".format(item.rating))
-            if (item.genres.isNotEmpty()) add(item.genres.take(3).joinToString(" / "))
-        }.joinToString("  ·  ")
-
-        if (metaLine.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = metaLine,
-                color = InfuseColors.AmberGlow,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        if (item.overview.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = item.overview,
-                color = InfuseColors.TextSecondary,
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 650.dp)
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            TvFocusButton(
-                text = if (item.lastPositionMs > 5_000L) "继续播放" else "立即播放",
-                icon = Icons.Default.PlayArrow,
-                isPrimary = true,
-                onClick = onPlay,
-                modifier = Modifier
-                    .focusRequester(entryFocusRequester)
-                    .focusProperties {
-                        up = topBarFocusRequester
-                        if (downCarouselRequester != null) {
-                            down = downCarouselRequester
-                        }
-                    }
-            )
-            TvFocusButton(
-                text = "详情与在线字幕",
-                onClick = onDetails,
-                modifier = Modifier.focusProperties {
-                    up = topBarFocusRequester
-                    if (downCarouselRequester != null) {
-                        down = downCarouselRequester
-                    }
+        } else {
+            LazyVerticalGrid(
+                columns = if (list) GridCells.Fixed(1) else GridCells.Adaptive(112.dp),
+                modifier = Modifier.fillMaxSize(),
+                state = grid,
+                contentPadding = PaddingValues(start = 38.dp, end = 38.dp, top = 4.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(cards, key = { it.key }) { card ->
+                    LibraryTile(card, options,
+                        modifier = if (lastCard == card.key) Modifier.focusRequester(returnFocus) else Modifier,
+                        onFocus = { preview = card },
+                        onClick = {
+                            if (card.collection != null) {
+                                select(Section.COLLECTIONS, card.collection)
+                                entryFocusRequester.requestFocus()
+                            } else {
+                                lastCard = card.key
+                                onOpenMediaDetail(card.item.id)
+                            }
+                        })
                 }
-            )
+            }
+        }
+    }
+}
+
+private val LibraryCard.key get() = collection?.let { "group:$it" } ?: "item:${item.id}"
+
+@Composable
+private fun Spotlight(
+    card: LibraryCard, heading: String, options: Set<LibraryOption>, page: Int, pages: Int,
+    modifier: Modifier, focus: FocusRequester, onPlay: () -> Unit, onDetail: () -> Unit, onPage: (Int) -> Unit
+) {
+    val item = card.item
+    val hidden = item.concealed(options)
+    // Avoid decoding a full-size image for every key repeat.
+    val url = if (LibraryOption.BACKDROPS in options && !hidden) item.backdropUrl ?: item.posterUrl else null
+    var art by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(url) {
+        art = null
+        if (url != null) delay(170)
+        art = url
+    }
+    Box(modifier.focusGroup().background(Brush.horizontalGradient(listOf(Color(0xFF101625), Color(0xFF293548))))) {
+        if (LibraryOption.BACKDROPS in options) {
+            LibraryArtwork(card.label, Modifier.fillMaxSize(), wide = true, showTitle = false)
+        }
+        if (!hidden && url != null) {
+            AsyncImage(art, null, Modifier.fillMaxHeight().fillMaxWidth(0.66f).align(Alignment.CenterEnd),
+                contentScale = ContentScale.Crop, alignment = Alignment.Center)
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            0f to Color(0xFF101625), 0.35f to Color(0xFF101625), 0.8f to Color(0x22090B10)
+        )).background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to InfuseColors.BackgroundObsidian)))
+        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth(0.75f).padding(start = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(listOfNotNull(heading, item.episodeTag, item.year?.toString(),
+                item.ratingText().ifBlank { null }, item.badges.firstOrNull()).joinToString("    ·    "),
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InfuseColors.DolbyGold, maxLines = 1)
+            Text(card.label, fontSize = 29.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TvFocusButton(if (item.lastPositionMs > 5000) "继续播放" else "播放", onClick = onPlay,
+                    icon = Icons.Default.PlayArrow, isPrimary = true, contentPadding = compact,
+                    modifier = Modifier.focusRequester(focus))
+                TvFocusButton("详情", onClick = onDetail, contentPadding = compact)
+            }
+        }
+        if (pages > 1) {
+            Row(Modifier.align(Alignment.BottomEnd).padding(end = 38.dp, bottom = 15.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TvFocusButton("‹", onClick = { onPage(-1) }, contentPadding = compact)
+                Text("${page + 1} / $pages", color = Color.White, fontSize = 13.sp)
+                TvFocusButton("›", onClick = { onPage(1) }, contentPadding = compact)
+            }
         }
     }
 }
 
 @Composable
-private fun SectionTitle(title: String) {
-    Text(
-        text = title,
-        color = InfuseColors.TextPrimary,
-        fontSize = 19.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 48.dp, bottom = 14.dp)
-    )
-}
-
-@Composable
-private fun PosterRow(
-    items: List<MediaItemEntity>,
-    isTopRow: Boolean,
-    firstCardRequester: FocusRequester,
-    upTargetRequester: FocusRequester,
-    onFocused: (MediaItemEntity) -> Unit,
-    onOpenDetail: (Long) -> Unit
+private fun LibraryTile(
+    card: LibraryCard, options: Set<LibraryOption>, modifier: Modifier,
+    onFocus: () -> Unit, onClick: () -> Unit
 ) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        itemsIndexed(items, key = { _, it -> it.id }) { index, media ->
-            InfusePosterCard(
-                item = media,
-                onFocused = onFocused,
-                onClick = { onOpenDetail(media.id) },
-                modifier = when {
-                    isTopRow && index == 0 -> Modifier
-                        .focusRequester(firstCardRequester)
-                        .focusProperties { up = upTargetRequester }
-                    isTopRow -> Modifier.focusProperties { up = upTargetRequester }
-                    else -> Modifier
+    val item = card.item
+    val list = LibraryOption.LIST in options
+    val hidden = item.concealed(options)
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
+    val caption = if (card.collection == null) item.caption(options) else ""
+    val tile = modifier.focusProperties { canFocus = true }.onFocusChanged {
+        focused = it.isFocused
+        if (it.isFocused) onFocus()
+    }.clickable(onClick = onClick)
+    val frame = Modifier.clip(shape).background(InfuseColors.SurfaceElevated)
+        .border(if (focused) 3.dp else 1.dp, if (focused) InfuseColors.AmberGlow else InfuseColors.BorderSubtle, shape)
+    val artwork: @Composable (Modifier) -> Unit = { bounds ->
+        Box(bounds.clip(shape).background(Brush.linearGradient(listOf(Color(0xFF36445E), Color(0xFF141B28))))) {
+            LibraryArtwork(card.label, Modifier.fillMaxSize(), showTitle = !list)
+            val poster = item.posterUrl ?: item.backdropUrl
+            if (poster != null && (!hidden || android.os.Build.VERSION.SDK_INT >= 31)) {
+                AsyncImage(poster, card.label, if (hidden) Modifier.fillMaxSize().blur(14.dp) else Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop)
+            }
+            if (LibraryOption.WATCHED in options && card.collection == null) {
+                if (card.watched) Icon(Icons.Default.CheckCircle, "已看", Modifier.align(Alignment.TopEnd)
+                    .padding(6.dp).background(Color(0xC0090B10), RoundedCornerShape(20.dp)).size(20.dp),
+                    tint = InfuseColors.SuccessGreen)
+                else if (item.progressFraction > 0f) Box(Modifier.align(Alignment.BottomStart)
+                    .fillMaxWidth(item.progressFraction).height(4.dp).background(InfuseColors.AmberPrimary))
+            }
+            if (!list) {
+                val badge = when {
+                    card.collection != null -> "${card.count} 部"
+                    card.count > 1 -> "${card.count} 集"
+                    else -> item.episodeTag ?: item.badges.firstOrNull()
                 }
-            )
+                if (badge != null) Text(badge, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(7.dp)
+                        .background(Color(0xD9090B10), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+        }
+    }
+    val titleColor = if (focused) InfuseColors.AmberGlow else Color.White
+    if (list) {
+        Row(tile.fillMaxWidth().then(frame).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            artwork(Modifier.size(44.dp, 62.dp))
+            Column(Modifier.weight(1f)) {
+                Text(card.label, fontSize = 17.sp, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(item.year?.toString(), item.episodeTag, if (card.count > 1) "${card.count} 项" else null,
+                    caption.ifBlank { null }).joinToString("   ·   "), maxLines = 1, color = InfuseColors.TextSecondary,
+                    fontSize = 13.sp, overflow = TextOverflow.Ellipsis)
+            }
+            if (card.collection == null) Text(item.ratingText(), color = InfuseColors.DolbyGold, fontSize = 14.sp)
+        }
+    } else {
+        Column(tile.fillMaxWidth()) {
+            artwork(Modifier.fillMaxWidth().aspectRatio(2f / 3f).then(frame))
+            if (LibraryOption.TITLES in options || card.collection != null) {
+                Text(card.label, Modifier.padding(top = 5.dp), fontSize = 14.sp, color = titleColor,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (caption.isNotBlank()) Text(caption, color = InfuseColors.TextSecondary,
+                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -426,7 +342,7 @@ private fun EmptyLibraryWelcomeCard(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "专为 Android TV 打造的家庭影院级 NAS 媒体中心。支持局域网 SMB 无缓冲随机读取、TMDB 自动海报墙刮削、4K 杜比视界/全景声硬件直通 + 内置 FFmpeg 多格式软解兜底，以及双源在线字幕搜索。",
+                text = "添加共享后自动整理电影与电视剧，按片名查询豆瓣。可在设置中关闭自动扫描与豆瓣查询，或配置 TMDB 获取高清剧照和合集。",
                 color = InfuseColors.TextSecondary,
                 fontSize = 15.sp,
                 lineHeight = 23.sp
@@ -443,7 +359,7 @@ private fun EmptyLibraryWelcomeCard(
                         .focusProperties { up = topBarFocusRequester }
                 )
                 TvFocusButton(
-                    text = "加载 4K 开源演示片源（免 NAS 立即调试）",
+                    text = "浏览演示片库",
                     icon = Icons.Default.AutoAwesome,
                     onClick = onSeedDemoLibrary,
                     modifier = Modifier.focusProperties { up = topBarFocusRequester }

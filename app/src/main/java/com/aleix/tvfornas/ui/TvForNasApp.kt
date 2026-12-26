@@ -55,6 +55,9 @@ import com.aleix.tvfornas.ui.screens.SettingsScreen
 import com.aleix.tvfornas.ui.theme.InfuseColors
 import com.aleix.tvfornas.ui.theme.InfuseTvTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import com.aleix.tvfornas.data.local.nextAfter
+import com.aleix.tvfornas.data.settings.LibraryOption
 
 private const val FOCUS_LOG_TAG = "TvFocusDebug"
 
@@ -76,8 +79,7 @@ fun TvForNasApp(container: AppContainer) {
         val scope = rememberCoroutineScope()
 
         val settings by container.settingsRepository.settingsFlow.collectAsState(initial = AppSettings())
-        val allMedia by container.mediaLibraryRepository.allMediaFlow.collectAsState(initial = emptyList())
-        val continueWatching by container.mediaLibraryRepository.continueWatchingFlow.collectAsState(initial = emptyList())
+        val repository = container.mediaLibraryRepository
         val servers by container.mediaLibraryRepository.serversFlow.collectAsState(initial = emptyList())
 
         val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -129,7 +131,7 @@ fun TvForNasApp(container: AppContainer) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 48.dp, vertical = 18.dp)
+                        .padding(horizontal = 38.dp, vertical = 10.dp)
                 )
             }
 
@@ -144,9 +146,11 @@ fun TvForNasApp(container: AppContainer) {
                     modifier = Modifier.fillMaxSize()
                 ) {
                     composable(Routes.HOME) {
+                        val index by repository.library.collectAsState(initial = null)
                         HomeScreen(
-                            allMedia = allMedia,
-                            continueWatching = continueWatching,
+                            library = index,
+                            settings = settings,
+                            onSwitchView = { scope.launch { container.settingsRepository.toggle(LibraryOption.LIST) } },
                             entryFocusRequester = homeContentRequester,
                             topBarFocusRequester = homeTabRequester,
                             onOpenMediaDetail = { id -> navController.navigate(Routes.detail(id)) },
@@ -167,7 +171,6 @@ fun TvForNasApp(container: AppContainer) {
                     composable(Routes.FILES) {
                         NasFilesScreen(
                             servers = servers,
-                            tmdbApiKey = settings.tmdbApiKey,
                             smbNasClient = container.smbNasClient,
                             libraryRepository = container.mediaLibraryRepository,
                             entryFocusRequester = filesContentRequester,
@@ -190,11 +193,20 @@ fun TvForNasApp(container: AppContainer) {
                         arguments = listOf(navArgument("mediaId") { type = NavType.LongType })
                     ) { backStack ->
                         val mediaId = backStack.arguments?.getLong("mediaId") ?: 0L
-                        val mediaItem by container.mediaLibraryRepository
-                            .observeMediaById(mediaId)
-                            .collectAsState(initial = null)
+                        val mediaItem by remember(mediaId) { repository.observeMediaById(mediaId) }.collectAsState(initial = null)
 
+                        val show = mediaItem?.takeIf { it.isTvShow }
+                        val episodes = if (show == null) emptyList() else {
+                            remember(show.tmdbId, show.title, show.year) { repository.episodes(show) }
+                                .collectAsState(initial = emptyList()).value
+                        }
                         MediaDetailScreen(
+                            episodes = episodes,
+                            onSelectEpisode = { id ->
+                                if (id != mediaId) navController.navigate(Routes.detail(id)) {
+                                    popUpTo(Routes.DETAIL) { inclusive = true }
+                                }
+                            },
                             mediaItem = mediaItem,
                             settings = settings,
                             subtitleRepository = container.onlineSubtitleRepository,
@@ -227,9 +239,7 @@ fun TvForNasApp(container: AppContainer) {
                     ) { backStack ->
                         val mediaId = backStack.arguments?.getLong("mediaId") ?: 0L
                         val fromStart = backStack.arguments?.getBoolean("fromStart") ?: false
-                        val mediaItem by container.mediaLibraryRepository
-                            .observeMediaById(mediaId)
-                            .collectAsState(initial = null)
+                        val mediaItem by remember(mediaId) { repository.observeMediaById(mediaId) }.collectAsState(initial = null)
 
                         PlayerScreen(
                             mediaItem = mediaItem,
@@ -245,6 +255,23 @@ fun TvForNasApp(container: AppContainer) {
                             onAttachSubtitlePath = { subPath ->
                                 scope.launch {
                                     container.mediaLibraryRepository.attachExternalSubtitle(mediaId, subPath)
+                                }
+                            },
+                            onEpisodeEnded = { completed ->
+                                scope.launch {
+                                    val next = repository.episodes(completed).first().nextAfter(completed)
+                                    if (navController.currentBackStackEntry == backStack) {
+                                        val previous = navController.previousBackStackEntry?.destination?.route
+                                        if (next == null && previous == Routes.DETAIL) {
+                                            navController.popBackStack()
+                                        } else {
+                                            navController.navigate(Routes.detail(next?.id ?: mediaId)) {
+                                                popUpTo(if (previous == Routes.DETAIL) Routes.DETAIL else Routes.PLAYER) {
+                                                    inclusive = true
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             },
                             onExitPlayer = { navController.popBackStack() }
@@ -325,7 +352,7 @@ private fun InfuseTopNavigationBar(
                     .focusProperties { down = downTargetRequester }
             )
             TvFocusButton(
-                text = "设置与杜比诊断",
+                text = "设置",
                 icon = Icons.Default.Settings,
                 isSelected = currentRoute == Routes.SETTINGS,
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 9.dp),

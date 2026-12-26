@@ -2,6 +2,9 @@ package com.aleix.tvfornas.data.local
 
 import android.content.Context
 import androidx.room.Dao
+import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Database
 import androidx.room.Delete
 import androidx.room.Entity
@@ -77,6 +80,10 @@ data class MediaItemEntity(
     val backdropUrl: String? = null,
     val year: Int? = null,
     val rating: Double = 0.0,
+    val doubanRating: Double? = null,
+    val credits: String? = null,
+    val collectionName: String? = null,
+    val scrapedAtMs: Long? = null,
     val runtimeMinutes: Int? = null,
     val genresCsv: String = "",
     val badgesCsv: String = "",
@@ -138,8 +145,12 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_items ORDER BY addedAtMs DESC")
     fun observeAll(): Flow<List<MediaItemEntity>>
 
-    @Query("SELECT * FROM media_items WHERE lastPositionMs > 5000 AND isWatched = 0 ORDER BY lastPlayedAtMs DESC LIMIT 20")
-    fun observeContinueWatching(): Flow<List<MediaItemEntity>>
+    @Query("""
+        SELECT * FROM media_items WHERE isTvShow = 1 AND
+        ((:tmdb IS NOT NULL AND tmdbId = :tmdb) OR
+         (:tmdb IS NULL AND tmdbId IS NULL AND title = :title COLLATE NOCASE AND year IS :year))
+    """)
+    fun observeSeries(tmdb: Int?, title: String, year: Int?): Flow<List<MediaItemEntity>>
 
     @Query("SELECT * FROM media_items WHERE id = :id LIMIT 1")
     fun observeById(id: Long): Flow<MediaItemEntity?>
@@ -150,8 +161,28 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_items WHERE uri = :uri LIMIT 1")
     suspend fun getByUri(uri: String): MediaItemEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(item: MediaItemEntity): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addNew(items: List<MediaItemEntity>)
+
+    @Query("SELECT * FROM media_items WHERE serverId = :serverId")
+    suspend fun getByServer(serverId: Long): List<MediaItemEntity>
+
+    // Network requests run outside this transaction. Re-read the playback fields
+    // here so a late response cannot undo a resume point, subtitle or deletion.
+    @Transaction
+    suspend fun saveMetadata(items: List<MediaItemEntity>) {
+        for (info in items) {
+            val current = getById(info.id) ?: continue
+            if (current.uri != info.uri) continue
+            update(info.copy(
+                lastPositionMs = current.lastPositionMs,
+                durationMs = current.durationMs,
+                lastPlayedAtMs = current.lastPlayedAtMs,
+                isWatched = current.isWatched,
+                externalSubtitlePath = current.externalSubtitlePath
+            ))
+        }
+    }
 
     @Update
     suspend fun update(item: MediaItemEntity)
@@ -186,7 +217,7 @@ interface MediaItemDao {
 
 @Database(
     entities = [NasServerEntity::class, MediaItemEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -194,6 +225,15 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun mediaItemDao(): MediaItemDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE media_items ADD COLUMN doubanRating REAL")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN credits TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN collectionName TEXT")
+                db.execSQL("ALTER TABLE media_items ADD COLUMN scrapedAtMs INTEGER")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -204,7 +244,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "tv_for_nas.db"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(MIGRATION_1_2)
                     .build()
                     .also { INSTANCE = it }
             }

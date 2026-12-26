@@ -96,6 +96,7 @@ fun PlayerScreen(
     subtitleRepository: OnlineSubtitleRepository,
     onSaveProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onAttachSubtitlePath: (String?) -> Unit,
+    onEpisodeEnded: (MediaItemEntity) -> Unit,
     onExitPlayer: () -> Unit
 ) {
     val context = LocalContext.current
@@ -189,7 +190,11 @@ fun PlayerScreen(
         onDispose {
             val finalPos = controller.exoPlayer?.currentPosition ?: currentPosMs
             val finalDur = controller.exoPlayer?.duration?.takeIf { it > 0 } ?: durationMs
-            onSaveProgress(finalPos, finalDur)
+            if (controller.exoPlayer?.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                onSaveProgress(finalDur.coerceAtLeast(1L), finalDur.coerceAtLeast(1L))
+            } else {
+                onSaveProgress(finalPos, finalDur)
+            }
             if (activity != null) {
                 activity.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 AutoFrameRateHelper.restoreDefaultDisplayMode(activity)
@@ -218,6 +223,10 @@ fun PlayerScreen(
                     null
                 }
 
+                if (mediaItem.isTvShow && p.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                    onEpisodeEnded(mediaItem)
+                    break
+                }
                 tickCount++
                 if (tickCount % 50 == 0 && durationMs > 0L) {
                     onSaveProgress(currentPosMs, durationMs)

@@ -58,7 +58,7 @@ class OnlineSubtitleRepository(
         // 3. Query Assrt
         val assrtDeferred = async {
             if (settings.assrtToken.isBlank()) {
-                warnings += "提示：尚未在「设置」中填写射手网 (Assrt) Token，已跳过射手网源"
+                warnings += "未配置射手网，已跳过"
                 emptyList()
             } else {
                 val queryWithEp = buildEpisodeAwareQuery(effectiveQuery, mediaItem.season, mediaItem.episode)
@@ -71,7 +71,7 @@ class OnlineSubtitleRepository(
         // 4. Query OpenSubtitles
         val openSubDeferred = async {
             if (settings.openSubtitlesApiKey.isBlank()) {
-                warnings += "提示：尚未在「设置」中填写 OpenSubtitles API Key，已跳过 OpenSubtitles 源"
+                warnings += "未配置 OpenSubtitles，已跳过"
                 emptyList()
             } else {
                 val hash = movieHashDeferred.await()

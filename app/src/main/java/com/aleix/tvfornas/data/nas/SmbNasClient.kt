@@ -127,7 +127,7 @@ class SmbNasClient {
                     if (depth > maxDepth) return
                     val smbDir = normalizeSmbPath(currentRelPath)
                     val cleanPrefix = currentRelPath.trim('/', '\\').replace('\\', '/')
-                    val children = runCatching { share.list(smbDir) }.getOrDefault(emptyList())
+                    val children = if (depth == 0) share.list(smbDir) else runCatching { share.list(smbDir) }.getOrDefault(emptyList())
 
                     for (info in children) {
                         if (MediaFileExtensions.isHiddenOrSystemEntry(info.fileName)) continue

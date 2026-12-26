@@ -47,6 +47,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.aleix.tvfornas.data.settings.AppSettings
 import com.aleix.tvfornas.data.settings.AppSettingsRepository
 import com.aleix.tvfornas.data.settings.DecoderPriority
+import com.aleix.tvfornas.data.settings.LibraryOption
+import com.aleix.tvfornas.data.settings.Shelf
 import com.aleix.tvfornas.player.DolbyCapabilityDetector
 import com.aleix.tvfornas.ui.components.FormatBadgePill
 import com.aleix.tvfornas.ui.components.TvFocusButton
@@ -154,6 +156,26 @@ fun SettingsScreen(
                     color = InfuseColors.TextSecondary,
                     fontSize = 12.sp
                 )
+            }
+        }
+
+        Surface(shape = RoundedCornerShape(18.dp), color = InfuseColors.SurfaceDark) {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("媒体库与海报墙", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                TvSettingRow("顶部媒体架", "最近观看 / 最近新增 / 关闭", settings.shelf.label, {
+                    scope.launch {
+                        settingsRepository.setShelf(Shelf.entries[(settings.shelf.ordinal + 1) % Shelf.entries.size])
+                    }
+                })
+                TvSettingRow("清空最近观看", "只清空顶部媒体架，保留续播进度和已看标记", "清空", {
+                    scope.launch { settingsRepository.clearRecent() }
+                })
+                LibraryOption.entries.forEach { option ->
+                    val enabled = option in settings.library
+                    TvSettingRow(option.label, option.hint, if (enabled) "开启" else "关闭", {
+                        scope.launch { settingsRepository.toggle(option) }
+                    }, isHighlightedValue = enabled)
+                }
             }
         }
 

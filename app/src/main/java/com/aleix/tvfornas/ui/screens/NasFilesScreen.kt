@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +71,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun NasFilesScreen(
     servers: List<NasServerEntity>,
-    tmdbApiKey: String,
     smbNasClient: SmbNasClient,
     libraryRepository: MediaLibraryRepository,
     entryFocusRequester: FocusRequester,
@@ -84,9 +84,8 @@ fun NasFilesScreen(
     var isLoadingDir by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
 
-    var isScanningLibrary by remember { mutableStateOf(false) }
-    var scanProgressText by remember { mutableStateOf("") }
-    var scanProgressFraction by remember { mutableStateOf(0f) }
+    val scan by libraryRepository.scanStatus.collectAsState()
+    val isScanningLibrary = scan.running && scan.serverId == selectedServer?.id
 
     var showAddServerDialog by remember { mutableStateOf(false) }
     var showDirectUrlDialog by remember { mutableStateOf(false) }
@@ -250,29 +249,11 @@ fun NasFilesScreen(
                                 )
                             }
                             TvFocusButton(
-                                text = if (isScanningLibrary) "刮削中..." else "扫描刮削至海报墙",
+                                text = if (isScanningLibrary) "刮削中..." else "更新媒体库",
                                 icon = Icons.Default.Refresh,
                                 modifier = Modifier.focusProperties { up = topBarFocusRequester },
                                 onClick = {
-                                    if (isScanningLibrary) return@TvFocusButton
-                                    scope.launch {
-                                        isScanningLibrary = true
-                                        scanProgressFraction = 0f
-                                        scanProgressText = "正在扫描 ${activeServer.name}..."
-                                        libraryRepository.scanAndScrapeServer(
-                                            config = activeServer.toConfig(),
-                                            tmdbApiKey = tmdbApiKey,
-                                            onProgress = { cur, total, title ->
-                                                scanProgressFraction = if (total > 0) cur.toFloat() / total else 0f
-                                                scanProgressText = "正在匹配 ($cur/$total): $title"
-                                            }
-                                        ).onSuccess { summary ->
-                                            statusBanner = "扫描完成：共入库 ${summary.totalDiscovered} 部视频，TMDB 海报刮削成功 ${summary.tmdbScrapedCount} 部"
-                                        }.onFailure { err ->
-                                            statusBanner = "扫描失败：${err.message}"
-                                        }
-                                        isScanningLibrary = false
-                                    }
+                                    if (!isScanningLibrary) libraryRepository.refresh(activeServer.toConfig(), force = true)
                                 }
                             )
                         }
@@ -281,15 +262,15 @@ fun NasFilesScreen(
                     if (isScanningLibrary) {
                         Spacer(Modifier.height(12.dp))
                         LinearProgressIndicator(
-                            progress = { scanProgressFraction },
+                            progress = { scan.fraction },
                             modifier = Modifier.fillMaxWidth(),
                             color = InfuseColors.AmberPrimary
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(text = scanProgressText, color = InfuseColors.TextSecondary, fontSize = 12.sp)
+                        Text(text = scan.message, color = InfuseColors.TextSecondary, fontSize = 12.sp)
                     }
 
-                    statusBanner?.let { msg ->
+                    (statusBanner ?: scan.message.takeIf { !scan.running && scan.serverId == activeServer.id })?.let { msg ->
                         Spacer(Modifier.height(10.dp))
                         Text(text = msg, color = InfuseColors.AtmosCyan, fontSize = 13.sp)
                     }
@@ -318,8 +299,7 @@ fun NasFilesScreen(
                                         } else if (entry.isVideo) {
                                             scope.launch {
                                                 val item = libraryRepository.ensureMediaItemForFile(
-                                                    entry = entry,
-                                                    tmdbApiKey = tmdbApiKey
+                                                    entry = entry
                                                 )
                                                 onOpenMediaDetail(item.id)
                                             }
@@ -342,7 +322,7 @@ fun NasFilesScreen(
                 scope.launch {
                     val saved = libraryRepository.saveServer(config)
                     showAddServerDialog = false
-                    statusBanner = "已添加服务器 ${saved.name}，可浏览目录或点击右上角「扫描刮削至海报墙」"
+                    statusBanner = "已添加服务器 ${saved.name}，可浏览目录或手动更新媒体库"
                 }
             }
         )
@@ -354,13 +334,13 @@ fun NasFilesScreen(
             onPlayUrl = { title, url ->
                 scope.launch {
                     val syntheticEntry = NasFileEntry(
-                        name = title.ifBlank { url.substringAfterLast('/').ifBlank { "DirectStream.mp4" } },
+                        name = title.ifBlank { url.substringBefore('?').substringBefore('#').substringAfterLast('/').ifBlank { "DirectStream.mp4" } },
                         relativePath = url,
                         uri = url.trim(),
                         isDirectory = false,
                         serverId = 0L
                     )
-                    val item = libraryRepository.ensureMediaItemForFile(syntheticEntry, tmdbApiKey)
+                    val item = libraryRepository.ensureMediaItemForFile(syntheticEntry)
                     showDirectUrlDialog = false
                     onOpenMediaDetail(item.id)
                 }

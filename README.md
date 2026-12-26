@@ -58,6 +58,28 @@ app/src/main/java/com/aleix/tvfornas/
 
 ---
 
+## 媒体库使用指南（0.2.0）
+
+- 在「NAS 文件」中添加 SMB 共享。默认在应用进程启动、保存共享后扫描，先显示文件，再后台匹配资料。在共享目录点「更新媒体库」可强制刷新。自动扫描对成功获取的资料缓存 7 天，未找到的旧文件不会因 NAS 暂时离线而被删除。
+- 在「设置 → 媒体库与海报墙」可以关闭自动扫描、豆瓣查询或背景图。默认按片名向豆瓣查询公开条目，年份不符、结果不唯一、无评分或服务限制访问时不新增豆瓣分数。豆瓣页面格式变化可能影响匹配。配置 TMDB Key 或 Read Access Token 可额外获取剧照、海报、简介、演职员、类型和电影系列。两种评分分开显示。
+- 「电影」与「电视剧」按文件名识别。建议使用 `片名.年份.mkv`、`剧名.S02E03.mkv` 或 `剧名第2季第03集.mkv`。剧集按剧名或 TMDB 编号归组，详情页可切换季、集，播完后跳到下一未看集的详情页。媒体库「接着看」保留电影续播和追剧入口。
+- 应用内顶部媒体架可切换最近观看、最近新增或关闭。清空最近观看不会删掉播放进度。首页右侧切换清单与海报。在设置中调整标题、文件名、扩展名、已看标记与防剧透。低配置电视可关闭背景图并改用清单。
+- 「找字幕」会自动查询已启用的来源。搜索结果支持方向键上下滚动，确定键加载选中字幕。
+
+### TCL 32 位 ARM 并排测试
+
+以下命令构建独立包 `com.aleix.tvfornas.preview`（家庭影院 · 预览版）。它与原包分别保存 NAS、设置和进度。升级原包需使用原签名，构建时去掉 `-PtvPreview=true`。
+
+```bash
+./gradlew testDebugUnitTest assembleDebug -PabiFilter=armeabi-v7a -PtvPreview=true
+cp app/build/outputs/apk/debug/app-debug.apk dist/tv_for_nas-0.2.0-armeabi-v7a-preview.apk
+adb connect 192.168.31.239:5555
+adb -s 192.168.31.239:5555 install -r dist/tv_for_nas-0.2.0-armeabi-v7a-preview.apk
+adb -s 192.168.31.239:5555 shell am start -n com.aleix.tvfornas.preview/com.aleix.tvfornas.MainActivity
+```
+
+若电视限制 ADB 安装，可使用 U 盘或电视端文件管理器安装预览包。仓库原有 `scripts/adb_tv_debug.sh` 默认指向原包，预览版请使用上面的命令。
+
 ## 编译与局域网 Android TV 无线 ADB 调试指南
 
 ### 1. 本地编译 Debug APK

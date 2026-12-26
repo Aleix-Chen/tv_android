@@ -1,6 +1,19 @@
 package com.aleix.tvfornas.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.blur
+import com.aleix.tvfornas.data.settings.LibraryOption
+import com.aleix.tvfornas.data.local.concealed
+import com.aleix.tvfornas.data.local.ratingText
+import com.aleix.tvfornas.data.local.caption
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +58,7 @@ import coil.compose.AsyncImage
 import com.aleix.tvfornas.data.local.MediaItemEntity
 import com.aleix.tvfornas.data.settings.AppSettings
 import com.aleix.tvfornas.data.subtitle.OnlineSubtitleRepository
+import com.aleix.tvfornas.ui.components.LibraryArtwork
 import com.aleix.tvfornas.ui.components.FormatBadgePill
 import com.aleix.tvfornas.ui.components.OnlineSubtitleDialog
 import com.aleix.tvfornas.ui.components.TvFocusButton
@@ -56,6 +70,8 @@ import com.aleix.tvfornas.ui.theme.InfuseColors
 @Composable
 fun MediaDetailScreen(
     mediaItem: MediaItemEntity?,
+    episodes: List<MediaItemEntity>,
+    onSelectEpisode: (Long) -> Unit,
     settings: AppSettings,
     subtitleRepository: OnlineSubtitleRepository,
     onPlay: (startFromBeginning: Boolean) -> Unit,
@@ -75,6 +91,7 @@ fun MediaDetailScreen(
         return
     }
 
+    val hidden = mediaItem.concealed(settings.library)
     var showSubtitleDialog by remember { mutableStateOf(false) }
     var subtitleToast by remember { mutableStateOf<String?>(null) }
     val playFocusRequester = remember { FocusRequester() }
@@ -90,7 +107,7 @@ fun MediaDetailScreen(
     ) {
         // Fullscreen dimmed cinema backdrop
         val backdrop = mediaItem.backdropUrl ?: mediaItem.posterUrl
-        if (!backdrop.isNullOrBlank()) {
+        if (!hidden && LibraryOption.BACKDROPS in settings.library && !backdrop.isNullOrBlank()) {
             AsyncImage(
                 model = backdrop,
                 contentDescription = null,
@@ -123,7 +140,8 @@ fun MediaDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 56.dp, vertical = 38.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 40.dp, vertical = 22.dp)
         ) {
             TvFocusButton(
                 text = "返回媒体库",
@@ -131,38 +149,30 @@ fun MediaDetailScreen(
                 onClick = onBack
             )
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(38.dp),
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 // Left 2:3 Poster
                 Box(
                     modifier = Modifier
-                        .width(240.dp)
+                        .width(194.dp)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(18.dp))
                         .background(InfuseColors.SurfaceElevated)
                         .border(1.dp, InfuseColors.BorderSubtle, RoundedCornerShape(18.dp))
                 ) {
-                    if (!mediaItem.posterUrl.isNullOrBlank()) {
+                    LibraryArtwork(mediaItem.title, Modifier.fillMaxSize())
+                    if (!mediaItem.posterUrl.isNullOrBlank() && (!hidden || android.os.Build.VERSION.SDK_INT >= 31)) {
                         AsyncImage(
                             model = mediaItem.posterUrl,
                             contentDescription = mediaItem.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = if (hidden) Modifier.fillMaxSize().blur(16.dp) else Modifier.fillMaxSize()
                         )
-                    } else {
-                        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.BottomStart) {
-                            Text(
-                                text = mediaItem.title,
-                                color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     }
                 }
 
@@ -185,7 +195,7 @@ fun MediaDetailScreen(
                     Text(
                         text = mediaItem.title,
                         color = Color.White,
-                        fontSize = 38.sp,
+                        fontSize = 30.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -205,7 +215,7 @@ fun MediaDetailScreen(
                         mediaItem.episodeTag?.let { add(it) }
                         mediaItem.year?.let { add("${it}年") }
                         mediaItem.runtimeMinutes?.let { add("${it} 分钟") }
-                        if (mediaItem.rating > 0.0) add("TMDB ★ %.1f".format(mediaItem.rating))
+                        mediaItem.ratingText().takeIf { it.isNotBlank() }?.let { add(it) }
                         if (mediaItem.genres.isNotEmpty()) add(mediaItem.genres.joinToString(" / "))
                     }.joinToString("   ·   ")
 
@@ -220,33 +230,33 @@ fun MediaDetailScreen(
                     }
 
                     Text(
-                        text = mediaItem.overview.ifBlank { "暂无剧情简介" },
+                        text = if (hidden) "未观看 · 已隐藏剧情简介" else mediaItem.overview.ifBlank { "暂无剧情简介" },
                         color = InfuseColors.TextSecondary,
                         fontSize = 15.sp,
                         lineHeight = 23.sp,
-                        maxLines = 5,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(Modifier.height(16.dp))
-
-                    Text(
-                        text = "文件源：${mediaItem.fileName}  (${formatFileSize(mediaItem.fileSizeBytes)})",
-                        color = InfuseColors.TextMuted,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    mediaItem.credits?.let {
+                        Text(it, Modifier.padding(top = 8.dp), color = InfuseColors.TextPrimary,
+                            fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    val caption = mediaItem.caption(settings.library)
+                    if (caption.isNotBlank()) {
+                        Text("$caption  ·  ${formatFileSize(mediaItem.fileSizeBytes)}", Modifier.padding(top = 8.dp),
+                            color = InfuseColors.TextSecondary, fontSize = 13.sp)
+                    }
 
                     subtitleToast?.let { msg ->
                         Spacer(Modifier.height(8.dp))
                         Text(text = msg, color = InfuseColors.SuccessGreen, fontSize = 13.sp)
                     }
 
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     val hasResume = mediaItem.lastPositionMs > 5_000L
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TvFocusButton(
                             text = if (hasResume) {
                                 "继续播放 (${formatDurationMs(mediaItem.lastPositionMs)})"
@@ -268,18 +278,21 @@ fun MediaDetailScreen(
                         }
 
                         TvFocusButton(
-                            text = "在线搜索字幕",
+                            text = "找字幕",
                             icon = Icons.Default.Subtitles,
                             onClick = { showSubtitleDialog = true }
                         )
 
                         TvFocusButton(
-                            text = if (mediaItem.isWatched) "标记为未看" else "标记为已看",
+                            text = if (mediaItem.isWatched) "标为未看" else "标为已看",
                             icon = Icons.Default.CheckCircle,
                             onClick = { onToggleWatched(mediaItem) }
                         )
                     }
                 }
+            }
+            if (episodes.isNotEmpty()) {
+                EpisodeRows(mediaItem, episodes, LibraryOption.WATCHED in settings.library, onSelectEpisode)
             }
         }
     }
@@ -296,5 +309,42 @@ fun MediaDetailScreen(
             },
             onDismiss = { showSubtitleDialog = false }
         )
+    }
+}
+
+@Composable
+private fun EpisodeRows(
+    current: MediaItemEntity,
+    episodes: List<MediaItemEntity>,
+    showWatched: Boolean,
+    onSelect: (Long) -> Unit
+) {
+    val seasons = remember(episodes) { episodes.groupBy { it.season ?: 1 } }
+    var selected by remember(current.id) { mutableIntStateOf(current.season ?: 1) }
+    val group = seasons[selected].orEmpty()
+    val padding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+    Spacer(Modifier.height(14.dp))
+    if (seasons.size > 1) {
+        LazyRow(
+            state = rememberLazyListState(initialFirstVisibleItemIndex = seasons.keys.indexOf(selected).coerceAtLeast(0)),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(5.dp)
+        ) {
+            items(seasons.keys.toList()) { season ->
+                TvFocusButton(if (season == 0) "特别篇" else "第 $season 季",
+                    isSelected = season == selected, onClick = { selected = season }, contentPadding = padding)
+            }
+        }
+    }
+    key(selected) {
+        LazyRow(
+            state = rememberLazyListState(initialFirstVisibleItemIndex = group.indexOfFirst { it.id == current.id }.coerceAtLeast(0)),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(5.dp)
+        ) {
+            items(group, key = { it.id }) { episode ->
+                val label = "第 ${episode.episode ?: "?"} 集" + if (episode.isWatched && showWatched) " ✓" else ""
+                TvFocusButton(label, isPrimary = episode.id == current.id,
+                    onClick = { onSelect(episode.id) }, contentPadding = padding)
+            }
+        }
     }
 }

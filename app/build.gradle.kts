@@ -24,8 +24,8 @@ android {
         applicationId = "com.aleix.tvfornas"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         buildConfigField(
             "String",
@@ -60,8 +60,16 @@ android {
             )
         }
         debug {
+            if (project.findProperty("tvPreview") == "true") {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview"
+            }
             isMinifyEnabled = false
         }
+    }
+
+    if (project.findProperty("tvPreview") == "true") {
+        sourceSets["debug"].res.srcDir("src/preview/res")
     }
 
     compileOptions {

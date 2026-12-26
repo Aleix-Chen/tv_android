@@ -4,6 +4,10 @@ import android.app.Application
 import com.aleix.tvfornas.data.local.AppDatabase
 import com.aleix.tvfornas.data.local.MediaLibraryRepository
 import com.aleix.tvfornas.data.metadata.TmdbApiClient
+import com.aleix.tvfornas.data.metadata.DoubanClient
+import com.aleix.tvfornas.data.settings.LibraryOption
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.aleix.tvfornas.data.nas.CompositeNasDataSourceFactory
 import com.aleix.tvfornas.data.nas.SmbNasClient
 import com.aleix.tvfornas.data.settings.AppSettingsRepository
@@ -30,12 +34,15 @@ class AppContainer(application: Application) {
     val settingsRepository = AppSettingsRepository(application)
     val database = AppDatabase.getInstance(application)
     val smbNasClient = SmbNasClient()
-    val tmdbApiClient = TmdbApiClient(okHttpClient)
+    val tmdbApiClient = TmdbApiClient(okHttpClient.newBuilder().callTimeout(7, TimeUnit.SECONDS).build())
 
     val mediaLibraryRepository = MediaLibraryRepository(
         nasServerDao = database.nasServerDao(),
         mediaItemDao = database.mediaItemDao(),
         smbNasClient = smbNasClient,
+        scope = appScope,
+        settingsRepository = settingsRepository,
+        doubanClient = DoubanClient(okHttpClient),
         tmdbApiClient = tmdbApiClient
     )
 
@@ -60,6 +67,15 @@ class AppContainer(application: Application) {
     init {
         appScope.launch {
             mediaLibraryRepository.warmServerCache()
+            var initial = true
+            settingsRepository.settingsFlow.map {
+                Triple(LibraryOption.AUTO_SCAN in it.library, it.tmdbApiKey, LibraryOption.DOUBAN in it.library)
+            }.distinctUntilChanged().collect { (enabled, _, _) ->
+                if (enabled) database.nasServerDao().getAll().forEach {
+                    mediaLibraryRepository.refresh(it.toConfig(), force = !initial)
+                }
+                initial = false
+            }
         }
     }
 }

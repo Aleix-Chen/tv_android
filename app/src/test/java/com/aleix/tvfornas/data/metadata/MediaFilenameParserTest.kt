@@ -62,4 +62,14 @@ class MediaFilenameParserTest {
         assertEquals("1080p", parsed.resolutionBadge)
         assertTrue("FLAC" in parsed.audioBadges)
     }
+    @Test
+    fun chineseAndSeparatedSeasonNumbers() {
+        for (name in listOf("来自星海第2季第03集.mkv", "来自星海.S02.E03.1080p.mkv")) {
+            val parsed = MediaFilenameParser.parse(name)
+            assertEquals("来自星海", parsed.cleanTitle)
+            assertTrue(parsed.isTvShow)
+            assertEquals(2, parsed.season)
+            assertEquals(3, parsed.episode)
+        }
+    }
 }

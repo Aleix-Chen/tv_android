@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aleix.tvfornas.BuildConfig
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +30,26 @@ enum class DecoderPriority(val label: String, val description: String) {
     )
 }
 
+enum class LibraryOption(val label: String, val hint: String, val default: Boolean) {
+    LIST("清单视图", "关闭后显示海报网格", false),
+    TITLES("海报标题", "在海报下显示片名", true),
+    FILES("完整文件名", "在片名下显示源文件名", false),
+    EXTENSIONS("文件扩展名", "在文件名或片名后显示格式", false),
+    WATCHED("观看标记", "显示已看勾选和播放进度", true),
+    SPOILERS("隐藏剧透", "模糊未看剧集的图片，隐藏简介和文件名", true),
+    BACKDROPS("背景剧照", "按焦点切换背景，关闭可降低内存占用", true),
+    AUTO_SCAN("自动更新媒体库", "启动应用或添加共享时连接 NAS，扫描视频并匹配资料", true),
+    DOUBAN("匹配豆瓣资料", "向豆瓣查询片名，匹配公开评分与海报，找不到时保留本地资料", true);
+
+    val key = booleanPreferencesKey("library_$name")
+}
+
+enum class Shelf(val label: String) { RECENT("最近观看"), ADDED("最近新增"), OFF("关闭") }
+
 data class AppSettings(
+    val library: Set<LibraryOption> = LibraryOption.entries.filter { it.default }.toSet(),
+    val shelf: Shelf = Shelf.RECENT,
+    val shelfSince: Long = 0L,
     val tmdbApiKey: String = BuildConfig.DEFAULT_TMDB_API_KEY,
     val assrtToken: String = BuildConfig.DEFAULT_ASSRT_TOKEN,
     val openSubtitlesApiKey: String = BuildConfig.DEFAULT_OPENSUBTITLES_API_KEY,
@@ -44,6 +64,8 @@ data class AppSettings(
 class AppSettingsRepository(private val context: Context) {
 
     private object Keys {
+        val SHELF = stringPreferencesKey("home_shelf")
+        val SINCE = longPreferencesKey("home_since")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
         val ASSRT_TOKEN = stringPreferencesKey("assrt_token")
         val OPENSUBTITLES_API_KEY = stringPreferencesKey("opensubtitles_api_key")
@@ -61,6 +83,9 @@ class AppSettingsRepository(private val context: Context) {
             ?: DecoderPriority.HARDWARE_FIRST
 
         AppSettings(
+            library = LibraryOption.entries.filter { prefs[it.key] ?: it.default }.toSet(),
+            shelf = Shelf.entries.find { it.name == prefs[Keys.SHELF] } ?: Shelf.RECENT,
+            shelfSince = prefs[Keys.SINCE] ?: 0L,
             tmdbApiKey = prefs[Keys.TMDB_API_KEY]?.ifBlank { BuildConfig.DEFAULT_TMDB_API_KEY }
                 ?: BuildConfig.DEFAULT_TMDB_API_KEY,
             assrtToken = prefs[Keys.ASSRT_TOKEN]?.ifBlank { BuildConfig.DEFAULT_ASSRT_TOKEN }
@@ -74,6 +99,18 @@ class AppSettingsRepository(private val context: Context) {
             preferredSubtitleLanguage = prefs[Keys.PREFERRED_SUB_LANG] ?: "zh-CN",
             subtitleFontSizeSp = prefs[Keys.SUBTITLE_FONT_SIZE_SP] ?: 24f
         )
+    }
+
+    suspend fun toggle(option: LibraryOption) {
+        context.dataStore.edit { it[option.key] = !(it[option.key] ?: option.default) }
+    }
+
+    suspend fun setShelf(shelf: Shelf) {
+        context.dataStore.edit { it[Keys.SHELF] = shelf.name }
+    }
+
+    suspend fun clearRecent() {
+        context.dataStore.edit { it[Keys.SINCE] = System.currentTimeMillis() }
     }
 
     suspend fun updateTmdbApiKey(value: String) {

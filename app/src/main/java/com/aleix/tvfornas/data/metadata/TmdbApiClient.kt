@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 
 data class ScrapedMetadata(
     val tmdbId: Int,
@@ -21,6 +22,8 @@ data class ScrapedMetadata(
     val rating: Double = 0.0,
     val runtimeMinutes: Int? = null,
     val genres: List<String> = emptyList(),
+    val credits: String? = null,
+    val collectionName: String? = null,
     val isTvShow: Boolean = false
 )
 
@@ -49,7 +52,7 @@ class TmdbApiClient(
                 searchTv(query, parsed.year, cleanKey)
             } else {
                 searchMovie(query, parsed.year, cleanKey)
-                    ?: searchMovie(query, null, cleanKey)
+                    ?: if (parsed.year != null) searchMovie(query, null, cleanKey) else null
             }
             if (result != null) return@withContext result
         }
@@ -82,7 +85,7 @@ class TmdbApiClient(
 
         val detailUrl = "$BASE_URL/movie/${hit.id}".toHttpUrl().newBuilder()
             .addQueryParameter("language", "zh-CN")
-            .addQueryParameter("append_to_response", "external_ids")
+            .addQueryParameter("append_to_response", "external_ids,credits")
             .apply {
                 if (!isBearerToken(key)) addQueryParameter("api_key", key)
             }
@@ -105,6 +108,8 @@ class TmdbApiClient(
             rating = detail?.voteAverage ?: hit.voteAverage,
             runtimeMinutes = detail?.runtime?.takeIf { it > 0 },
             genres = detail?.genres?.map { it.name }.orEmpty(),
+            credits = detail?.credits?.summary(),
+            collectionName = detail?.collection?.name,
             isTvShow = false
         )
     }
@@ -124,7 +129,7 @@ class TmdbApiClient(
 
         val detailUrl = "$BASE_URL/tv/${hit.id}".toHttpUrl().newBuilder()
             .addQueryParameter("language", "zh-CN")
-            .addQueryParameter("append_to_response", "external_ids")
+            .addQueryParameter("append_to_response", "external_ids,credits")
             .apply {
                 if (!isBearerToken(key)) addQueryParameter("api_key", key)
             }
@@ -147,24 +152,20 @@ class TmdbApiClient(
             rating = detail?.voteAverage ?: hit.voteAverage,
             runtimeMinutes = detail?.episodeRunTime?.firstOrNull(),
             genres = detail?.genres?.map { it.name }.orEmpty(),
+            credits = detail?.credits?.summary(),
             isTvShow = true
         )
     }
 
     private inline fun <reified T> executeGet(url: String, key: String): T? {
-        return runCatching {
-            val requestBuilder = Request.Builder()
-                .url(url)
-                .header("Accept", "application/json")
-            if (isBearerToken(key)) {
-                requestBuilder.header("Authorization", "Bearer $key")
-            }
-            okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val body = response.body?.string() ?: return null
-                json.decodeFromString<T>(body)
-            }
-        }.getOrNull()
+        val request = Request.Builder().url(url).header("Accept", "application/json")
+        if (isBearerToken(key)) request.header("Authorization", "Bearer $key")
+        return okHttpClient.newCall(request.build()).execute().use { response ->
+            if (response.code == 404) return null
+            if (!response.isSuccessful) throw IOException("TMDB HTTP ${response.code}")
+            val body = response.body?.string() ?: return null
+            json.decodeFromString<T>(body)
+        }
     }
 
     private fun isBearerToken(key: String): Boolean {
@@ -205,9 +206,11 @@ private data class TmdbMovieDetailResponse(
     @SerialName("backdrop_path") val backdropPath: String? = null,
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("vote_average") val voteAverage: Double = 0.0,
+    @SerialName("belongs_to_collection") val collection: TmdbCollection? = null,
     val runtime: Int? = null,
     @SerialName("imdb_id") val imdbId: String? = null,
     val genres: List<TmdbGenre> = emptyList(),
+    val credits: TmdbCredits? = null,
     @SerialName("external_ids") val externalIds: TmdbExternalIds? = null
 )
 
@@ -240,6 +243,7 @@ private data class TmdbTvDetailResponse(
     @SerialName("vote_average") val voteAverage: Double = 0.0,
     @SerialName("episode_run_time") val episodeRunTime: List<Int> = emptyList(),
     val genres: List<TmdbGenre> = emptyList(),
+    val credits: TmdbCredits? = null,
     @SerialName("external_ids") val externalIds: TmdbExternalIds? = null
 )
 
@@ -253,3 +257,22 @@ private data class TmdbGenre(
 private data class TmdbExternalIds(
     @SerialName("imdb_id") val imdbId: String? = null
 )
+
+
+@Serializable
+private data class TmdbCollection(val name: String? = null)
+
+@Serializable
+private data class TmdbPerson(val name: String = "", val job: String? = null)
+
+@Serializable
+private data class TmdbCredits(
+    val cast: List<TmdbPerson> = emptyList(),
+    val crew: List<TmdbPerson> = emptyList()
+) {
+    fun summary(): String? = buildList {
+        val directors = crew.filter { it.job == "Director" }.map { it.name }.take(2)
+        if (directors.isNotEmpty()) add("导演  " + directors.joinToString(" / "))
+        if (cast.isNotEmpty()) add("主演  " + cast.take(5).joinToString(" / ") { it.name })
+    }.joinToString("    ").ifBlank { null }
+}

@@ -28,7 +28,10 @@ data class ParsedMediaFilename(
 object MediaFilenameParser {
 
     private val SEASON_EPISODE_REGEX = Regex(
-        pattern = """(?i)(?:^|[.\s_\-\[\]()])S(\d{1,2})\s*E(\d{1,3})(?:[.\s_\-\[\]()E\d]|$)"""
+        pattern = """(?i)(?:^|[.\s_\-\[\]()])S(\d{1,2})[.\s_\-]*E(\d{1,3})(?:[.\s_\-\[\]()E\d]|$)"""
+    )
+    private val CHINESE_SEASON_EPISODE = Regex(
+        """第\s*(\d{1,2})\s*季[.\s_\-]*第?\s*(\d{1,3})\s*[集话話]"""
     )
     private val ALT_EPISODE_REGEX = Regex(
         pattern = """(?i)(?:^|[.\s_\-\[\]])(?:EP?|第)\s*(\d{1,3})\s*(?:集|话|話)?(?:[.\s_\-\[\]]|$)"""
@@ -60,7 +63,7 @@ object MediaFilenameParser {
         var isTvShow = false
         var titleCutIndex = withoutExt.length
 
-        val seMatch = SEASON_EPISODE_REGEX.find(withoutExt)
+        val seMatch = SEASON_EPISODE_REGEX.find(withoutExt) ?: CHINESE_SEASON_EPISODE.find(withoutExt)
         if (seMatch != null) {
             isTvShow = true
             season = seMatch.groupValues[1].toIntOrNull()
