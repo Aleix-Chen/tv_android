@@ -24,8 +24,8 @@ android {
         applicationId = "com.aleix.tvfornas"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         buildConfigField(
             "String",
@@ -53,7 +53,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Sign with debug key so existing TV installation upgrades seamlessly without losing data,
+            // while running full non-debuggable ART AOT compilation + R8 Compose optimizations!
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

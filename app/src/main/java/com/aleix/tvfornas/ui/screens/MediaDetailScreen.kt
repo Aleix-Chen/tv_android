@@ -88,11 +88,19 @@ fun MediaDetailScreen(
             .fillMaxSize()
             .background(InfuseColors.BackgroundObsidian)
     ) {
-        // Fullscreen dimmed cinema backdrop
+        // Fullscreen dimmed cinema backdrop (downsampled to 800x450 for low-RAM TV GPU speed)
+        val context = androidx.compose.ui.platform.LocalContext.current
         val backdrop = mediaItem.backdropUrl ?: mediaItem.posterUrl
         if (!backdrop.isNullOrBlank()) {
+            val req = remember(backdrop) {
+                coil.request.ImageRequest.Builder(context)
+                    .data(backdrop)
+                    .size(800, 450)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = backdrop,
+                model = req,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

@@ -72,14 +72,14 @@ private enum class EditingApiKeyField(val title: String, val hint: String) {
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    capabilities: com.aleix.tvfornas.player.DeviceMediaCapabilities,
+    onRefreshCapabilities: () -> Unit,
     settingsRepository: AppSettingsRepository,
     entryFocusRequester: FocusRequester,
     topBarFocusRequester: FocusRequester
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    var capabilities by remember { mutableStateOf(DolbyCapabilityDetector.inspect(context)) }
     var editingField by remember { mutableStateOf<EditingApiKeyField?>(null) }
 
     val fontSizes = remember { listOf(20f, 24f, 28f, 34f) }
@@ -132,7 +132,7 @@ fun SettingsScreen(
                     TvFocusButton(
                         text = "重新检测硬件",
                         icon = Icons.Default.Refresh,
-                        onClick = { capabilities = DolbyCapabilityDetector.inspect(context) },
+                        onClick = onRefreshCapabilities,
                         modifier = Modifier
                             .focusRequester(entryFocusRequester)
                             .focusProperties { up = topBarFocusRequester }

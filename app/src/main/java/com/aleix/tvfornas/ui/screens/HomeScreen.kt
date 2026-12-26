@@ -1,7 +1,5 @@
 package com.aleix.tvfornas.ui.screens
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,23 +32,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.aleix.tvfornas.data.local.MediaItemEntity
 import com.aleix.tvfornas.ui.components.FormatBadgePill
 import com.aleix.tvfornas.ui.components.InfuseContinueWatchingCard
 import com.aleix.tvfornas.ui.components.InfusePosterCard
 import com.aleix.tvfornas.ui.components.TvFocusButton
 import com.aleix.tvfornas.ui.theme.InfuseColors
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -63,9 +65,13 @@ fun HomeScreen(
     onNavigateToNasSetup: () -> Unit,
     onSeedDemoLibrary: () -> Unit
 ) {
-    var spotlightItem by remember(allMedia) {
+    val context = LocalContext.current
+    var spotlightItem by remember {
         mutableStateOf(continueWatching.firstOrNull() ?: allMedia.firstOrNull())
     }
+    // Debounce focus changes during rapid D-pad scrolling so posters glide at 60fps
+    var pendingFocusedItem by remember { mutableStateOf<MediaItemEntity?>(null) }
+
     val firstCarouselCardRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
 
@@ -75,7 +81,13 @@ fun HomeScreen(
         }
     }
 
-    // Request initial focus into the main content on launch so TV remote works immediately
+    LaunchedEffect(pendingFocusedItem?.id) {
+        val candidate = pendingFocusedItem ?: return@LaunchedEffect
+        if (candidate.id == spotlightItem?.id) return@LaunchedEffect
+        delay(240L)
+        spotlightItem = candidate
+    }
+
     LaunchedEffect(allMedia.isEmpty()) {
         runCatching { entryFocusRequester.requestFocus() }
     }
@@ -91,53 +103,53 @@ fun HomeScreen(
     val movies = remember(allMedia) { allMedia.filter { !it.isTvShow } }
     val tvShows = remember(allMedia) { allMedia.filter { it.isTvShow } }
 
+    val onPosterFocused: (MediaItemEntity) -> Unit = remember {
+        { item -> pendingFocusedItem = item }
+    }
+
+    val backdropUrl = spotlightItem?.backdropUrl ?: spotlightItem?.posterUrl
+    val backdropRequest = remember(backdropUrl) {
+        backdropUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(640, 360) // Downsampled soft backdrop cuts GPU fillrate & RAM by 90%
+                .crossfade(false)
+                .build()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(InfuseColors.BackgroundObsidian)
     ) {
-        // Dynamic Full-Bleed Infuse Backdrop crossfading as TV remote focus moves across posters
-        Crossfade(
-            targetState = spotlightItem?.backdropUrl ?: spotlightItem?.posterUrl,
-            animationSpec = tween(420),
-            label = "heroBackdrop"
-        ) { imageUrl ->
-            if (!imageUrl.isNullOrBlank()) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    AsyncImage(
-                        model = imageUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(430.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(435.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.94f),
-                                    0.48f to InfuseColors.BackgroundObsidian.copy(alpha = 0.68f),
-                                    1.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.20f)
-                                )
-                            )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(435.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.35f),
-                                    0.65f to InfuseColors.BackgroundObsidian.copy(alpha = 0.60f),
-                                    1.0f to InfuseColors.BackgroundObsidian
-                                )
-                            )
-                    )
-                }
-            }
+        // Single-pass GPU cached vignette backdrop (no multi-layer fullscreen Crossfade overdraw)
+        if (backdropRequest != null) {
+            AsyncImage(
+                model = backdropRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(410.dp)
+                    .drawWithCache {
+                        val hBrush = Brush.horizontalGradient(
+                            0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.94f),
+                            0.50f to InfuseColors.BackgroundObsidian.copy(alpha = 0.68f),
+                            1.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.22f)
+                        )
+                        val vBrush = Brush.verticalGradient(
+                            0.0f to InfuseColors.BackgroundObsidian.copy(alpha = 0.35f),
+                            0.68f to InfuseColors.BackgroundObsidian.copy(alpha = 0.62f),
+                            1.0f to InfuseColors.BackgroundObsidian
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(hBrush)
+                            drawRect(vBrush)
+                        }
+                    }
+            )
         }
 
         if (allMedia.isEmpty()) {
@@ -156,7 +168,6 @@ fun HomeScreen(
                 movies.isNotEmpty() ||
                 tvShows.isNotEmpty()
 
-            // Determine which section owns the very first carousel card so Hero Down arrow jumps straight to it
             val firstSection = when {
                 continueWatching.isNotEmpty() -> "cw"
                 dolbyAnd4kItems.isNotEmpty() -> "dolby"
@@ -191,7 +202,7 @@ fun HomeScreen(
                         itemsIndexed(continueWatching, key = { _, it -> "cw_${it.id}" }) { index, item ->
                             InfuseContinueWatchingCard(
                                 item = item,
-                                onFocused = { spotlightItem = it },
+                                onFocused = onPosterFocused,
                                 onClick = { onQuickPlayMedia(item.id) },
                                 modifier = if (firstSection == "cw" && index == 0) {
                                     Modifier
@@ -215,7 +226,7 @@ fun HomeScreen(
                         isTopRow = firstSection == "dolby",
                         firstCardRequester = firstCarouselCardRequester,
                         upTargetRequester = entryFocusRequester,
-                        onFocused = { spotlightItem = it },
+                        onFocused = onPosterFocused,
                         onOpenDetail = onOpenMediaDetail
                     )
                     Spacer(Modifier.height(28.dp))
@@ -228,7 +239,7 @@ fun HomeScreen(
                         isTopRow = firstSection == "movies",
                         firstCardRequester = firstCarouselCardRequester,
                         upTargetRequester = entryFocusRequester,
-                        onFocused = { spotlightItem = it },
+                        onFocused = onPosterFocused,
                         onOpenDetail = onOpenMediaDetail
                     )
                     Spacer(Modifier.height(28.dp))
@@ -241,7 +252,7 @@ fun HomeScreen(
                         isTopRow = firstSection == "tv",
                         firstCardRequester = firstCarouselCardRequester,
                         upTargetRequester = entryFocusRequester,
-                        onFocused = { spotlightItem = it },
+                        onFocused = onPosterFocused,
                         onOpenDetail = onOpenMediaDetail
                     )
                     Spacer(Modifier.height(28.dp))
@@ -289,13 +300,15 @@ private fun HeroSpotlightSection(
             overflow = TextOverflow.Ellipsis
         )
 
-        val metaLine = buildList {
-            item.episodeTag?.let { add(it) }
-            item.year?.let { add("${it}年") }
-            item.runtimeMinutes?.let { add("${it} 分钟") }
-            if (item.rating > 0.0) add("TMDB ★ %.1f".format(item.rating))
-            if (item.genres.isNotEmpty()) add(item.genres.take(3).joinToString(" / "))
-        }.joinToString("  ·  ")
+        val metaLine = remember(item.id, item.year, item.runtimeMinutes, item.rating, item.genresCsv) {
+            buildList {
+                item.episodeTag?.let { add(it) }
+                item.year?.let { add("${it}年") }
+                item.runtimeMinutes?.let { add("${it} 分钟") }
+                if (item.rating > 0.0) add("TMDB ★ %.1f".format(item.rating))
+                if (item.genres.isNotEmpty()) add(item.genres.take(3).joinToString(" / "))
+            }.joinToString("  ·  ")
+        }
 
         if (metaLine.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))

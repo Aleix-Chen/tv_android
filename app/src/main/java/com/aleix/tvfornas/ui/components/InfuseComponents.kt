@@ -1,7 +1,5 @@
 package com.aleix.tvfornas.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,29 +35,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.aleix.tvfornas.data.local.MediaItemEntity
 import com.aleix.tvfornas.ui.theme.InfuseColors
 
 /**
- * TV D-pad & touch friendly button with a SINGLE focus target (via clickable),
- * Infuse amber focus glow, and scale feedback.
- *
- * NOTE: Never stack `.focusable()` before `.clickable()` in Compose 1.7+, because
- * `.clickable()` already includes its own focusable node; stacking two focus nodes
- * traps D-pad directional traversal and clears `isFocused` on the outer observer.
+ * High-framerate TV D-pad button: uses draw-phase-only `graphicsLayer` scaling
+ * (zero multi-frame tween allocation or layout invalidation on 32-bit TV GPUs).
  */
 @Composable
 fun TvFocusButton(
@@ -73,11 +69,6 @@ fun TvFocusButton(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.05f else 1f,
-        animationSpec = tween(140),
-        label = "btnScale"
-    )
 
     val bgColor = when {
         isFocused && isPrimary -> InfuseColors.AmberGlow
@@ -100,7 +91,11 @@ fun TvFocusButton(
 
     Surface(
         modifier = modifier
-            .scale(scale)
+            .graphicsLayer {
+                val s = if (isFocused) 1.04f else 1f
+                scaleX = s
+                scaleY = s
+            }
             .onFocusChanged { isFocused = it.hasFocus }
             .clickable(
                 interactionSource = interactionSource,
@@ -137,10 +132,6 @@ fun TvFocusButton(
     }
 }
 
-/**
- * Full-width TV remote friendly Settings Row ensuring 100% horizontal beam overlap
- * for effortless DPAD_UP / DPAD_DOWN traversal across Settings lists.
- */
 @Composable
 fun TvSettingRow(
     title: String,
@@ -266,7 +257,8 @@ fun FormatBadgePill(badge: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Infuse 2:3 vertical poster card with single focus target, focus zoom, amber rim light, and title caption.
+ * Low-RAM optimized 2:3 Poster Card: downsamples poster bitmaps to 240x360 and uses
+ * zero-allocation draw-phase graphicsLayer focus zoom.
  */
 @Composable
 fun InfusePosterCard(
@@ -276,21 +268,40 @@ fun InfusePosterCard(
     modifier: Modifier = Modifier,
     width: Dp = 158.dp
 ) {
+    val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.07f else 1f,
-        animationSpec = tween(160),
-        label = "posterScale"
-    )
+
+    val imageRequest = remember(item.posterUrl) {
+        item.posterUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(240, 360)
+                .crossfade(false)
+                .build()
+        }
+    }
+
+    val topBadge = remember(item.badgesCsv) {
+        item.badges.firstOrNull {
+            it == "Dolby Vision" || it == "4K" || it == "HDR10+" || it == "HDR10"
+        }
+    }
 
     Column(
         modifier = modifier
             .width(width)
-            .scale(scale)
+            .graphicsLayer {
+                val s = if (isFocused) 1.05f else 1f
+                scaleX = s
+                scaleY = s
+            }
             .onFocusChanged { state ->
-                isFocused = state.hasFocus
-                if (state.hasFocus) onFocused(item)
+                val nowFocused = state.hasFocus
+                if (isFocused != nowFocused) {
+                    isFocused = nowFocused
+                    if (nowFocused) onFocused(item)
+                }
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -303,20 +314,16 @@ fun InfusePosterCard(
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(14.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF1D2436), Color(0xFF0F131D))
-                    )
-                )
+                .background(InfuseColors.SurfaceElevated)
                 .border(
                     width = if (isFocused) 2.5.dp else 1.dp,
                     color = if (isFocused) InfuseColors.AmberGlow else InfuseColors.BorderSubtle,
                     shape = RoundedCornerShape(14.dp)
                 )
         ) {
-            if (!item.posterUrl.isNullOrBlank()) {
+            if (imageRequest != null) {
                 AsyncImage(
-                    model = item.posterUrl,
+                    model = imageRequest,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -354,38 +361,37 @@ fun InfusePosterCard(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val topBadge = item.badges.firstOrNull {
-                    it == "Dolby Vision" || it == "4K" || it == "HDR10+" || it == "HDR10"
-                }
-                if (topBadge != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xCC090B10))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = if (topBadge == "Dolby Vision") "DV" else topBadge,
-                            color = InfuseColors.DolbyGold,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
+            if (topBadge != null || item.isWatched) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (topBadge != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(Color(0xCC090B10))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (topBadge == "Dolby Vision") "DV" else topBadge,
+                                color = InfuseColors.DolbyGold,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                    if (item.isWatched) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "已观看",
+                            tint = InfuseColors.AmberPrimary,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                }
-                if (item.isWatched) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "已观看",
-                        tint = InfuseColors.AmberPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
 
@@ -411,12 +417,14 @@ fun InfusePosterCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        val subCaption = buildString {
-            item.episodeTag?.let { append("$it · ") }
-            item.year?.let { append(it) }
-            if (item.rating > 0.0) {
-                if (isNotEmpty()) append(" · ")
-                append("★ %.1f".format(item.rating))
+        val subCaption = remember(item.isTvShow, item.season, item.episode, item.year, item.rating) {
+            buildString {
+                item.episodeTag?.let { append("$it · ") }
+                item.year?.let { append(it) }
+                if (item.rating > 0.0) {
+                    if (isNotEmpty()) append(" · ")
+                    append("★ %.1f".format(item.rating))
+                }
             }
         }
         if (subCaption.isNotEmpty()) {
@@ -430,9 +438,6 @@ fun InfusePosterCard(
     }
 }
 
-/**
- * Infuse 16:9 "Continue Watching" landscape backdrop card with single focus target.
- */
 @Composable
 fun InfuseContinueWatchingCard(
     item: MediaItemEntity,
@@ -441,21 +446,34 @@ fun InfuseContinueWatchingCard(
     modifier: Modifier = Modifier,
     width: Dp = 270.dp
 ) {
+    val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.05f else 1f,
-        animationSpec = tween(150),
-        label = "cwScale"
-    )
+
+    val imageRequest = remember(item.backdropUrl, item.posterUrl) {
+        (item.backdropUrl ?: item.posterUrl)?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(360, 202)
+                .crossfade(false)
+                .build()
+        }
+    }
 
     Column(
         modifier = modifier
             .width(width)
-            .scale(scale)
-            .onFocusChanged {
-                isFocused = it.hasFocus
-                if (it.hasFocus) onFocused(item)
+            .graphicsLayer {
+                val s = if (isFocused) 1.04f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .onFocusChanged { state ->
+                val nowFocused = state.hasFocus
+                if (isFocused != nowFocused) {
+                    isFocused = nowFocused
+                    if (nowFocused) onFocused(item)
+                }
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -475,10 +493,9 @@ fun InfuseContinueWatchingCard(
                     shape = RoundedCornerShape(14.dp)
                 )
         ) {
-            val img = item.backdropUrl ?: item.posterUrl
-            if (!img.isNullOrBlank()) {
+            if (imageRequest != null) {
                 AsyncImage(
-                    model = img,
+                    model = imageRequest,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -518,7 +535,7 @@ fun InfuseContinueWatchingCard(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(4.dp),
-                    color = InfuseColors.AmberPrimary,
+                color = InfuseColors.AmberPrimary,
                 trackColor = Color(0x55FFFFFF)
             )
         }
