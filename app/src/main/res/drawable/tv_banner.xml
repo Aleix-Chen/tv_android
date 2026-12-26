@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Infuse-inspired obsidian gradient background -->
+    <path
+        android:fillColor="#0E1117"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#1A1F2C"
+        android:pathData="M0,0 L320,0 L320,180 L140,180 Z" />
+    <!-- Warm amber cinema play triangle emblem -->
+    <path
+        android:fillColor="#F5A623"
+        android:pathData="M62,56 L62,124 L118,90 Z" />
+    <!-- Subtle inner highlight -->
+    <path
+        android:fillColor="#FFB946"
+        android:pathData="M62,56 L90,73 L62,90 Z" />
+    <!-- Stylized NAS / 4K bars -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M142,70 h110 v8 h-110 z M142,88 h82 v8 h-82 z M142,106 h56 v6 h-56 z" />
+    <path
+        android:fillColor="#F5A623"
+        android:pathData="M208,105 h44 v8 h-44 z" />
+</vector>
