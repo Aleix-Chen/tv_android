@@ -198,39 +198,58 @@ fun PlayerScreen(
         }
     }
 
-    // Periodic 100ms ticker for timeline + zero-rebuffer timed subtitle overlay + periodic progress save
-    LaunchedEffect(activePlayer, externalSubtitleCues, subtitleOffsetMs) {
-        var tickCount = 0
+    // 1. Quiet background progress auto-save every 15s (mutates ZERO Compose state -> zero recomposition!)
+    LaunchedEffect(activePlayer) {
         while (true) {
+            delay(15_000L)
+            val p = controller.exoPlayer ?: continue
+            val dur = p.duration
+            if (p.isPlaying && dur > 0L) {
+                onSaveProgress(p.currentPosition.coerceAtLeast(0L), dur)
+            }
+        }
+    }
+
+    // 2. OSD timeline updater — runs ONLY while OSD is visible on screen!
+    LaunchedEffect(activePlayer, showOsd) {
+        if (!showOsd) return@LaunchedEffect
+        while (showOsd) {
             val p = controller.exoPlayer
             if (p != null) {
                 currentPosMs = p.currentPosition.coerceAtLeast(0L)
-                if (p.duration > 0L) {
-                    durationMs = p.duration
-                }
-                activeExternalCueText = if (externalSubtitleCues.isNotEmpty()) {
-                    TimedSubtitleParser.findActiveText(
-                        cues = externalSubtitleCues,
-                        playbackPositionMs = currentPosMs,
-                        offsetMs = subtitleOffsetMs
-                    )
-                } else {
-                    null
-                }
-
-                tickCount++
-                if (tickCount % 50 == 0 && durationMs > 0L) {
-                    onSaveProgress(currentPosMs, durationMs)
-                }
+                if (p.duration > 0L) durationMs = p.duration
             }
-            if (showOsd && isPlaying &&
+            if (isPlaying &&
                 !showAudioDialog && !showSubtitleMenuDialog &&
                 !showOnlineSubtitleDialog && !showDecoderSwitchDialog &&
                 System.currentTimeMillis() - lastUserInteractionMs > 5_500L
             ) {
                 showOsd = false
+                break
             }
-            delay(100L)
+            delay(500L)
+        }
+    }
+
+    // 3. External / Online subtitle cue matcher — runs ONLY when an external subtitle is active!
+    LaunchedEffect(activePlayer, externalSubtitleCues, subtitleOffsetMs) {
+        if (externalSubtitleCues.isEmpty()) {
+            activeExternalCueText = null
+            return@LaunchedEffect
+        }
+        while (true) {
+            val p = controller.exoPlayer
+            if (p != null) {
+                val nextText = TimedSubtitleParser.findActiveText(
+                    cues = externalSubtitleCues,
+                    playbackPositionMs = p.currentPosition.coerceAtLeast(0L),
+                    offsetMs = subtitleOffsetMs
+                )
+                if (nextText != activeExternalCueText) {
+                    activeExternalCueText = nextText
+                }
+            }
+            delay(250L)
         }
     }
 

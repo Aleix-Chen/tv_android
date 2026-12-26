@@ -104,7 +104,7 @@ fun TvForNasApp(container: AppContainer) {
                 .fillMaxSize()
                 .background(InfuseColors.BackgroundObsidian)
                 .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown) {
+                    if (com.aleix.tvfornas.BuildConfig.DEBUG && event.type == KeyEventType.KeyDown) {
                         Log.d(FOCUS_LOG_TAG, "route=$currentRoute keyDown=${event.key}")
                     }
                     false
@@ -177,8 +177,11 @@ fun TvForNasApp(container: AppContainer) {
                     }
 
                     composable(Routes.SETTINGS) {
+                        val capabilities by container.capabilitiesFlow.collectAsState()
                         SettingsScreen(
                             settings = settings,
+                            capabilities = capabilities,
+                            onRefreshCapabilities = { container.refreshDeviceCapabilitiesAsync() },
                             settingsRepository = container.settingsRepository,
                             entryFocusRequester = settingsContentRequester,
                             topBarFocusRequester = settingsTabRequester

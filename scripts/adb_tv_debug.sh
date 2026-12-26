@@ -132,6 +132,14 @@ print("==> 当前界面所有可聚焦 (focusable=\"true\") 的节点数量:", s
     echo "✅ 已向电视发送文本输入"
     ;;
 
+  perf)
+    echo "==> 正在采集 tv_for_nas 帧率渲染耗时 (gfxinfo) 与内存占用 (meminfo)..."
+    echo "--- GPU 帧耗时与掉帧率 (Janky frames) ---"
+    adb -s "$TV_TARGET" shell dumpsys gfxinfo "$PACKAGE_NAME" | grep -EA12 "Total frames rendered|Janky frames" || true
+    echo "--- 内存占用摘要 ---"
+    adb -s "$TV_TARGET" shell dumpsys meminfo "$PACKAGE_NAME" | grep -EA12 "App Summary|TOTAL PSS" || true
+    ;;
+
   install)
     APK_PATH="$REPO_ROOT/dist/tv_for_nas-armeabi-v7a-debug.apk"
     [[ ! -f "$APK_PATH" ]] && APK_PATH="$REPO_ROOT/app/build/outputs/apk/debug/app-debug.apk"
@@ -140,7 +148,7 @@ print("==> 当前界面所有可聚焦 (focusable=\"true\") 的节点数量:", s
     ;;
 
   *)
-    echo "支持的指令: start | logs | ui-dump | screenshot | push-apk | key <up/down/left/right/ok/back> | input <文本>"
+    echo "支持的指令: start | logs | perf | ui-dump | screenshot | push-apk | key <up/down/left/right/ok/back> | input <文本>"
     exit 1
     ;;
 esac

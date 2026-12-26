@@ -1,6 +1,7 @@
 package com.aleix.tvfornas.data.local
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -16,6 +17,7 @@ import androidx.room.Update
 import com.aleix.tvfornas.data.nas.NasServerConfig
 import kotlinx.coroutines.flow.Flow
 
+@Immutable
 @Entity(tableName = "nas_servers")
 data class NasServerEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -59,6 +61,7 @@ data class NasServerEntity(
     }
 }
 
+@Immutable
 @Entity(
     tableName = "media_items",
     indices = [Index(value = ["uri"], unique = true)]
