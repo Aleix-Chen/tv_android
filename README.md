@@ -1,6 +1,10 @@
 # Orson_TV 公开版
 
-Android TV 局域网媒体播放器，支持 SMB 文件浏览、海报墙、断点续播、影片识别、字幕检索与时间轴校正。适用于 Android 7.0 及以上、支持 32 位 ARM 应用的电视。请在本仓库的 Releases 中下载带有 public 和 armeabi-v7a 标记的安装包。
+Android TV 局域网媒体播放器，支持 SMB 文件浏览、海报墙、断点续播、影片识别、字幕检索与时间轴校正。适用于 Android 7.0 及以上、支持 32 位 ARM 应用的电视。
+
+**[获取 0.6.0 公开版 APK](dist/Orson_TV-0.6.0-public-armeabi-v7a.apk)** · [SHA-256 校验文件](dist/SHA256SUMS.txt)
+
+在 GitHub 文件页选择「Download raw file」即可下载。也可在 Releases 的版本说明中直接下载。
 
 ## 第一次使用
 
