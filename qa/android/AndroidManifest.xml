@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tv.orson.entrytest">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+  <application android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:allowBackup="false" android:label="Orson entry test">
+    <activity android:name="tv.orson.EntryProbe" android:screenOrientation="landscape" android:exported="true" />
+  </application>
+</manifest>

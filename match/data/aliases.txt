@@ -1,0 +1,103 @@
+# Original name or regional translations. Each row groups a single film.
+流浪地球|The Wandering Earth
+流浪地球2|The Wandering Earth II|The Wandering Earth 2|流浪地球Ⅱ
+无间道|Infernal Affairs
+无间道2|Infernal Affairs II
+无间道3：终极无间|Infernal Affairs III|无间道3
+霸王别姬|Farewell My Concubine
+英雄本色|A Better Tomorrow
+重庆森林|Chungking Express
+花样年华|In the Mood for Love
+我不是药神|Dying to Survive
+你好，李焕英|Hi, Mom
+哪吒之魔童降世|Ne Zha|哪吒1
+哪吒之魔童闹海|Ne Zha 2|哪吒2|哪吒之魔童鬧海
+封神第一部：朝歌风云|Creation of the Gods I: Kingdom of Storms|封神第一部
+封神第二部：战火西岐|Creation of the Gods II: Demon Force|封神第二部|封神2
+让子弹飞|Let the Bullets Fly
+飞驰人生|Pegasus
+飞驰人生2|Pegasus 2
+飞驰人生3|Pegasus 3
+周处除三害|The Pig, the Snake and the Pigeon
+九龙城寨之围城|Twilight of the Warriors: Walled In|九龙城寨：围城
+独行月球|Moon Man
+长津湖|The Battle at Lake Changjin
+长津湖之水门桥|水门桥|The Battle at Lake Changjin II: Water Gate Bridge
+唐人街探案|Detective Chinatown
+唐人街探案2|Detective Chinatown 2
+唐人街探案3|Detective Chinatown 3
+唐探1900|Detective Chinatown 1900|唐人街探案1900
+满江红|Full River Red
+大话西游之月光宝盒|西游记第壹佰零壹回之月光宝盒|大话西游1|月光宝盒
+大话西游之大圣娶亲|西游记大结局之仙履奇缘|大话西游之仙履奇缘|大话西游2
+功夫|Kung Fu Hustle
+少林足球|Shaolin Soccer
+新龙门客栈|New Dragon Gate Inn
+一代宗师|The Grandmaster
+宇宙探索编辑部|Journey to the West
+消失的她|Lost in the Stars
+热辣滚烫|YOLO
+孤注一掷|No More Bets
+第二十条|Article 20
+长安三万里|Chang An
+好东西|Her Story
+南京照相馆|Dead to Rights
+浪浪山小妖怪|Nobody
+镖人：风起大漠|Blades of the Guardians
+星际穿越|Interstellar|星际启示录|星际效应
+盗梦空间|Inception|潜行凶间|全面启动
+肖申克的救赎|The Shawshank Redemption|刺激1995|月黑高飞
+泰坦尼克号|Titanic|铁达尼号
+阿甘正传|Forrest Gump
+这个杀手不太冷|Léon: The Professional|终极追杀令|杀手莱昂
+千与千寻|Spirited Away|千与千寻的神隐|神隐少女|千と千尋の神隠し
+天空之城|Castle in the Sky|天空の城ラピュタ
+龙猫|My Neighbor Totoro|となりのトトロ
+哈尔的移动城堡|Howl's Moving Castle|哈尔移动城堡|霍尔的移动城堡
+你想活出怎样的人生|The Boy and the Heron|苍鹭与少年
+疯狂动物城|Zootopia|动物方城市|优兽大都会
+疯狂动物城2|Zootopia 2|动物方城市2|优兽大都会2
+寻梦环游记|Coco|可可夜总会|玩转极乐园
+头脑特工队|Inside Out|脑筋急转弯|玩转脑朋友
+头脑特工队2|Inside Out 2|脑筋急转弯2
+沙丘2|Dune: Part Two|沙丘：第二部|沙丘：第二章
+奥本海默|Oppenheimer|奥本海默传
+信条|Tenet|天能
+蝙蝠侠：黑暗骑士|The Dark Knight|黑暗骑士
+蝙蝠侠：黑暗骑士崛起|The Dark Knight Rises|黑暗骑士崛起
+指环王1：护戒使者|The Lord of the Rings: The Fellowship of the Ring|魔戒首部曲：魔戒现身|指环王1
+指环王2：双塔奇兵|The Lord of the Rings: The Two Towers|魔戒二部曲：双城奇谋|指环王2
+指环王3：王者无敌|The Lord of the Rings: The Return of the King|魔戒三部曲：王者再临|指环王3
+黑客帝国|The Matrix|骇客任务|廿二世纪杀人网络
+黑客帝国2：重装上阵|The Matrix Reloaded|黑客帝国2
+黑客帝国3：矩阵革命|The Matrix Revolutions|黑客帝国3
+阿凡达：水之道|Avatar: The Way of Water|阿凡达2
+阿凡达：火与烬|Avatar: Fire and Ash|阿凡达3
+复仇者联盟4：终局之战|Avengers: Endgame|复仇者联盟4
+复仇者联盟3：无限战争|Avengers: Infinity War|复仇者联盟3
+寒战1994|Cold War 1994
+谍影重重|The Bourne Identity
+谍影重重2|The Bourne Supremacy
+谍影重重3|The Bourne Ultimatum
+谍影重重4|The Bourne Legacy
+谍影重重5|Jason Bourne
+阿飞正传|Days of Being Wild
+碟中谍7：致命清算|碟中谍7|Mission: Impossible - Dead Reckoning Part One
+碟中谍8：最终清算|碟中谍8|Mission: Impossible - The Final Reckoning
+捕风追影|The Shadow's Edge
+长安的荔枝|The Lychee Road
+戏台|The Stage
+水饺皇后|The Dumpling Queen
+破·地狱|破地狱|The Last Dance
+年少日记|Time Still Turns the Pages
+误杀3|Octopus with Broken Arms
+射雕英雄传：侠之大者|射雕英雄传侠之大者|Legends of the Condor Heroes: The Gallants
+熊出没·重启未来|Boonie Bears: Future Reborn
+F1：狂飙飞车|F1电影|F1: The Movie
+谍网追凶|The Amateur
+罪人|Sinners
+武器|Weapons
+一战再战|One Battle After Another
+超人|Superman
+侏罗纪世界：重生|Jurassic World Rebirth
+海洋奇缘2|Moana 2

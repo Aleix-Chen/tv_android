@@ -1,0 +1,145 @@
+# Titles separated with spaces. A single pipe-separated group per line gives aliases.
+庆余年|Joy of Life|庆余年第二季|庆余年2
+漫长的季节|The Long Season
+隐秘的角落|The Bad Kids
+狂飙|The Knockout
+三体|Three-Body
+三体网飞版|3 Body Problem|三体第一季
+繁花|Blossoms Shanghai
+长安十二时辰|The Longest Day in Chang'an
+琅琊榜|Nirvana in Fire
+大明王朝1566|大明王朝一五六六
+白夜追凶|Day and Night
+白夜破晓|白夜追凶2
+想见你|Someday or One Day
+开端|Reset
+沉默的真相|The Long Night
+甄嬛传|后宫甄嬛传|Empresses in the Palace
+良医|The Good Doctor|善良医生
+权力的游戏|Game of Thrones|冰与火之歌权力的游戏|GOT
+龙之家族|House of the Dragon|HOTD
+绝命毒师|Breaking Bad
+风骚律师|Better Call Saul
+怪奇物语|Stranger Things
+黑镜|Black Mirror
+老友记|Friends|六人行
+生活大爆炸|The Big Bang Theory
+小谢尔顿|Young Sheldon|少年谢尔顿
+神探夏洛克|Sherlock
+纸牌屋|House of Cards
+越狱|Prison Break
+行尸走肉|The Walking Dead
+最后生还者|The Last of Us|TLOU
+流人|Slow Horses
+人生切割术|Severance|离职
+羊毛战记|Silo|末日地堡
+辐射|Fallout
+黑袍纠察队|The Boys
+真探|True Detective
+曼达洛人|The Mandalorian
+西部世界|Westworld
+摩登家庭|Modern Family
+切尔诺贝利|Chernobyl
+兄弟连|Band of Brothers
+太平洋战争|The Pacific
+地球脉动|Planet Earth|行星地球
+地球脉动2|Planet Earth II|地球脉动第二季
+蓝色星球|The Blue Planet
+人类星球|Human Planet
+请回答1988|Reply 1988
+信号|Signal
+鱿鱼游戏|Squid Game
+黑暗荣耀|The Glory
+进击的巨人|Attack on Titan|AOT
+海贼王|One Piece|航海王
+名侦探柯南|Detective Conan
+鬼灭之刃|Demon Slayer
+葬送的芙莉莲|Frieren
+漫长的告别 大江大河 大江大河之岁月如歌 大江大河2 大山的女儿 觉醒年代 走向共和 亮剑 我的团长我的团 士兵突击 潜伏 黎明之前 暗算 伪装者 叛逆者 风筝 风声 悬崖 红色 北平无战事 人民的名义 破冰行动 山海情 人世间 父母爱情 鸡毛飞上天 平凡的世界 大宅门 金婚 幸福来敲门 小巷人家 南来北往 六姊妹 北上 胡同 我的阿勒泰 去有风的地方 繁城之下
+人民警察 警察荣誉 破事精英 异人之下 大理寺少卿游 唐朝诡事录 唐朝诡事录之西行 唐朝诡事录之长安 唐诡 长安的荔枝 莲花楼 少年歌行 少年白马醉春风 一念关山 赴山海 仙剑奇侠传 仙剑奇侠传三 仙剑奇侠传3 古剑奇谭 琅琊榜之风起长林 风起陇西 风起洛阳 长风渡 与凤行 墨雨云间 永夜星河 国色芳华 大奉打更人 折腰 藏海传 长相思 长月烬明 三生三世十里桃花 楚乔传 陈情令 山河令 苍兰诀 香蜜沉沉烬如霜 梦华录 宁安如梦 知否知否应是绿肥红瘦 知否 如懿传 延禧攻略 步步惊心 玫瑰的故事 星汉灿烂 花千骨 赘婿 雪中悍刀行 将夜 大宋少年志 御赐小仵作 鹊刀门传奇 太平年 轧戏 骄阳似我 罚罪 罚罪2
+大秦帝国之裂变 大秦帝国之纵横 大秦帝国之崛起 大秦赋 大汉天子 汉武大帝 贞观之治 雍正王朝 康熙王朝 康熙微服私访记 铁齿铜牙纪晓岚 孝庄秘史 还珠格格 武林外传 爱情公寓 家有儿女 我爱我家 编辑部的故事 神探狄仁杰 少年包青天 包青天 洗冤录 侠客行 鹿鼎记 天龙八部 射雕英雄传 神雕侠侣 倚天屠龙记 笑傲江湖 连城诀 天下第一 天下长河 宰相刘罗锅 乔家大院 西游记 西游记续集 西游记后传 新白娘子传奇 封神榜 三国演义 红楼梦 水浒传 三国 大明风华 无心法师 惊蛰 三国机密之潜龙在渊 斗破苍穹 凡人修仙传 斗罗大陆
+白色橄榄树 难哄 偷偷藏不住 当我飞奔向你 最好的我们 你好旧时光 暗恋橘生淮南 以家人之名 小欢喜 小别离 小舍得 都挺好 欢乐颂 我的前半生 三十而已 何以笙箫默 亲爱的热爱的 你是我的荣耀 微微一笑很倾城 致我们单纯的小美好 繁花似锦 正阳门下 装台 装腔启示录 平凡之路 似锦 无所畏惧 荣耀 大考 理想之城 追风者 哈尔滨一九四四 县委大院 前途无量 大生意人 南方有乔木 新闻女王 大时代 创世纪 寻秦记 刑事侦缉档案 法证先锋 使徒行者 白色强人 金枝欲孽 冲上云霄 巾帼枭雄 陀枪师姐 壹号皇庭 读心神探 俗女养成记 我们与恶的距离 华灯初上 模仿犯 不够善良的我们 有生之年 八尺门的辩护人 茶金 天桥上的魔术师
+尘封十三载 三大队 重生 重生之门 棋魂 隐秘而伟大 心理罪 余罪 无证之罪 十日游戏 摩天大楼 胆小鬼 盲点 我是余欢水 猎罪图鉴 猎罪图鉴2 解密 法医秦明 谁是凶手 他是谁 边水往事 新生 看不见影子的少年 不完美受害人 雪迷宫 错位 回来的女儿 我是刑警 漂白 沙尘暴 乌云之上 以法之名 扫黑风暴 反黑英雄 惊天动地 扫毒风暴 生万物 沉睡花园 河神 鬼吹灯之精绝古城 龙岭迷窟 云南虫谷 昆仑神宫 南海归墟 怒晴湘西 盗墓笔记 终极笔记 沙海 老九门
+孤独的美食家 深夜食堂 非自然死亡 重启人生 半泽直树 胜者即是正义 东京爱情故事 悠长假期 一公升的眼泪 白色巨塔 东京大饭店 昨日的美食 胜者为王 弥留之国的爱丽丝 仁医 逃避虽可耻但有用 朝五晚九 机智的医生生活 机智牢房生活 我的解放日志 请回答1997 请回答1994 请回答一九八八 来自星星的你 太阳的后裔 爱的迫降 孤单又灿烂的神鬼怪 未生 我的名字 超异能族 搬家 秘密森林 非常律师禹英禑 甜蜜家园 王国 恶之花 死期将至 泪之女王 低谷医生 暴君的厨师 苦尽柑来遇见你
+新闻编辑室 犯罪心理 豪斯医生 实习医生格蕾 紧急呼救 纸钞屋 毒枭 毒枭墨西哥 黑道家族 火线 冰血暴 无耻之徒 美版无耻之徒 绝望主妇 破产姐妹 老爸老妈的浪漫史 疑犯追踪 超感神探 犯罪现场调查 福尔摩斯基本演绎法 唐顿庄园 浴血黑帮 福尔摩斯探案集 神秘博士 是大臣 是首相 伦敦生活 后翼弃兵 女王的棋局 王冠 国土安全 迷失 24小时 反恐24小时 斯巴达克斯 罗马 都铎王朝 维京传奇 猎魔人 轮到你了 超自然 邪恶力量 无垠的太空 苍穹浩瀚 星空下的仁医 为全人类 基地 太空部队 黑暗 暗黑 洛基 鹰眼 旺达幻视 安多 星球大战安多 阿索卡 侠探杰克 夜魔侠 梦魇绝镇 星期三 生化危机 指环王力量之戒 沙丘预言 毒蛇 黑吃黑 黄石 1883 1923 极地恶灵 极乐凶间 匹兹堡医护前线 疼痛难免 黑鸟 晨间新闻 熊家餐馆 足球教练 怪兽君主组织
+火影忍者 火影忍者疾风传 死神 龙珠 龙珠超 龙珠Z 灌篮高手 排球少年 一拳超人 咒术回战 我独自升级 链锯人 紫罗兰永恒花园 钢之炼金术师 钢之炼金术师兄弟 新世纪福音战士 星际牛仔 混沌武士 灰与幻想的格林姆迦尔 乒乓 轻音少女 间谍过家家 我推的孩子 银魂 夏目友人帐 迷宫饭 药屋少女的呢喃 赛博朋克边缘行者 哆啦A梦 蜡笔小新 猫和老鼠 瑞克和莫蒂 辛普森一家 马男波杰克 爱死亡和机器人 英雄联盟双城之战 双城之战 中国奇谭 雾山五行 一人之下 灵笼 仙逆 完美世界 诡秘之主 沧元图 剑来 遮天 牧神记 吞噬星空 不良人 画江湖之不良人 罗小黑战记 时光代理人 刺客伍六七 伍六七
+舌尖上的中国 风味人间 早餐中国 河西走廊 如果国宝会说话 但是还有书籍 人生一串 我在故宫修文物 国家宝藏 航拍中国 宇宙时空之旅 我们的星球 冰冻星球 七个世界一个星球 绿色星球 完美星球 老广的味道 典籍里的中国
+# Additional series spellings and verified title variants
+白色橄榄树|The White Olive Tree
+藏海传|Legend of Zang Hai
+长安的荔枝|The Litchi Road
+六姊妹|Six Sisters
+我是刑警|We Are Criminal Police
+边水往事|Escape from the Trilateral Slopes
+南来北往|Always on the Move
+西北岁月|Years in the Northwest
+天行健|Heroes
+天才基本法|The Heart of Genius
+一念关山|A Journey to Love
+人世间|A Lifelong Journey
+山海情|Minning Town
+莲花楼|Mysterious Lotus Casebook
+唐朝诡事录|Strange Tales of Tang Dynasty
+唐朝诡事录之西行|唐诡西行
+大江大河|Like a Flowing River
+长相思|Lost You Forever
+偷偷藏不住|Hidden Love
+玫瑰的故事|The Tale of Rose
+风吹半夏|Wild Bloom
+无证之罪|Burning Ice
+隐秘而伟大|Fearless Whispers
+天道|天道电视剧
+大宅门|The Grand Mansion Gate
+亮剑|Drawing Sword
+武林外传|My Own Swordsman
+漫长的告别|The Long Goodbye
+我的阿勒泰|To the Wonder
+异人之下|I Am Nobody
+一人之下|The Outcast
+棋士 蛮好的人生 北上 小巷人家 好团圆 小夫妻 大生意人 国色芳华 锦绣芳华 朝雪录 大奉打更人 折腰 繁城之下 赴山海 长安二十四计 临江仙 子夜归 入青云 书卷一梦 珠帘玉幕 仙台有树 猎罪图鉴2 大理寺少卿游
+墨雨云间 似锦 仙逆 凡人修仙传 凡人修仙传之凡人风起天南 剑来 诡秘之主 中国奇谭 灵笼 镖人 枕刀歌 画江湖之不良人 天行九歌 少年歌行 斗罗大陆 斗破苍穹 吞噬星空 牧神记 遮天 完美世界 仙王的日常生活
+雪迷宫 刑警的日子 漂白 沙尘暴 黄雀 清明上河图密码 破茧 破茧2 九部的检察官 猎冰 不完美受害人 冰雨火 罚罪 黑冰 征服 重案六组 案发现场 走向共和 觉醒年代 恰同学少年 大决战 父母爱情 小五当官 山花烂漫时 幸福到万家
+大明风华 大明宫词 孝庄秘史 汉武大帝 汉宫飞燕 大宋提刑官 少年包青天 大宋少年志 大唐双龙传 大唐荣耀 隋唐英雄传 贞观长歌 黄河古镇 知否知否应是绿肥红瘦 如懿传 延禧攻略 步步惊心 宫锁心玉 宸汐缘 梦华录 与凤行 长月烬明 星汉灿烂 月升沧海 花千骨
+繁花似锦 蜗居 裸婚时代 过把瘾 渴望 新白娘子传奇 还珠格格 水浒传 西游记续集 三国演义 红楼梦 倚天屠龙记 笑傲江湖 神雕侠侣 碧血剑 书剑恩仇录 飞狐外传 射雕英雄传 雪山飞狐 天龙八部 鹿鼎记 侠客行 连城诀
+巾帼枭雄 巾帼枭雄之义海豪情 刑事侦缉档案 陀枪师姐 使徒行者 法证先锋 金枝欲孽 冲上云霄 大时代 读心神探 洗冤录 潜行狙击 创世纪 珠光宝气 溏心风暴 新闻女王 新闻女王2 叹息桥 反黑英雄 逆天奇案 一屋老友记
+我们与恶的距离 俗女养成记 罪梦者 模仿犯 谁是被害者 麻醉风暴 不良执念清除师 八尺门的辩护人 有生之年 此时此刻 零日攻击 华灯初上 她和她的她
+苦尽柑来遇见你|When Life Gives You Tangerines
+暴风圈|Tempest
+机智的医生生活|Hospital Playlist
+机智牢房生活|Prison Playbook
+秘密森林|Stranger
+非常律师禹英禑|Extraordinary Attorney Woo
+超异能族|Moving
+恶缘 弱美男英雄 弱美男英雄第二季 吉伊卡哇 对不起我爱你 我的解放日志 我的大叔 请回答1994 请回答1997 泪之女王 继承者们 今生是第一次 背着善宰跑 善意的竞争 模范出租车 婚礼大捷
+重启人生|Brush Up Life
+非自然死亡|Unnatural|アンナチュラル
+弥留之国的爱丽丝|Alice in Borderland
+半泽直树|半沢直樹|Hanzawa Naoki
+东京大饭店 海女 四重奏 法医朝颜 逃避虽可耻但有用 昨日的美食 极恶女王 孤独的美食家 住宅区的两人 你继承的香味 初恋
+白莲花度假村|The White Lotus
+安多|Andor|星球大战安多
+豺狼的日子|The Day of the Jackal
+混沌少年时|Adolescence
+人生复本|Dark Matter
+怪奇物语|怪奇物語
+猎魔人|The Witcher
+同乐者|Pluribus
+镀金时代|The Gilded Age
+熊家餐馆|The Bear
+梦魇绝镇|From
+亿万|Billions
+扑克脸|Poker Face
+老练律师|Matlock
+拥挤的房间|The Crowded Room
+王冠|The Crown
+毒枭|Narcos
+洛基|Loki
+瑞克和莫蒂|Rick and Morty
+飞出个未来|Futurama
+葬送的芙莉莲|Frieren: Beyond Journey's End
+间谍过家家|SPY x FAMILY
+迷宫饭|Delicious in Dungeon
+药屋少女的呢喃|The Apothecary Diaries
+胆大党|DAN DA DAN
+新世纪福音战士|Neon Genesis Evangelion
+钢之炼金术师 钢之炼金术师FA 海贼王 空之境界 夏目友人帐 我推的孩子 鬼灭之刃无限列车篇 擅长捉弄的高木同学 全职猎人 寄生兽 来自深渊 赛博朋克边缘行者 石纪元 蓝色监狱 强风吹拂 灵能百分百 齐木楠雄的灾难

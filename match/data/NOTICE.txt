@@ -1,0 +1,15 @@
+Orson_TV title lookup index
+Uses film title facts from Data/douban_movies.csv, Giyn/DoubanMovieRecommendationSystem
+https://github.com/Giyn/DoubanMovieRecommendationSystem/tree/f5a4b017a97f72ddbc8657e7d25a7093ac9e6fa2
+Apache License 2.0 (LICENSE.txt).
+Modified by Orson_TV to deduplicate titles and add recent names, regional
+translations, original titles, abbreviations and romanized spellings.
+pypinyin 0.55.0 is used offline to generate spellings. Selected alternate
+abbreviations are retained from the ICU-based Orson_TV 0.5.0 index.
+Neither generator is packaged with the Android app.
+No biographies, comments, images, ratings or plot text are included.
+0.5.2 adds a separate, manually curated series name list and derived spellings.
+Only common series names and regional titles are included, not episode data.
+0.6.0 expands the catalog and uses years and running times from the same
+Apache 2.0 dataset as local disambiguation hints. Derived character initials
+are generated offline. No full CSV is included.

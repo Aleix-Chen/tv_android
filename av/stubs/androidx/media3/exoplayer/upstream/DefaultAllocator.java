@@ -1,0 +1,1 @@
+package androidx.media3.exoplayer.upstream; public final class DefaultAllocator implements Allocator { public DefaultAllocator(boolean trim, int blockSize) {} public int getTotalBytesAllocated() { return 0; } }
