@@ -9,6 +9,7 @@ public class MediaItemEntity {
  public long getId(){return id;}
  public long duration; public long getDurationMs(){return duration;} public long server; public String path; public long getServerId(){return server;} public String getRelativePath(){return path==null?fileName:path;}
  public String getFileName(){return fileName;}
+ public String original; public String getOriginalTitle(){return original;}
  public String getTitle(){return title;}
  public boolean isTvShow(){return tv;}
  public Integer getYear(){return year;}

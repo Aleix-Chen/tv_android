@@ -88,3 +88,102 @@ for field,mask in [('title','0x1d3d2'),('metadata','0x1d3f2')]:
     const/4 v1, 0x0
 ''')
 rows.write_text(src[:start] + body + src[end:])
+
+# Keep the existing coroutine scope, SMB fingerprint job, token checks, warnings
+# and cancellation boundaries. Return a single outcome per provider from IO.
+root=Path(sys.argv[1])
+data=base.parent/'data'
+sub=data/'subtitle'
+prefix='Lorg/orson/tvplayer/data/'
+entity=prefix+'local/MediaItemEntity;'
+settings=prefix+'settings/AppSettings;'
+worker='Ltv/orson/SubtitleSearch;'
+ep='Ltv/orson/SubEpisode;'
+repo='OnlineSubtitleRepository$searchAllSources$2'
+cs='Lkotlin/coroutines/Continuation;'
+string='Ljava/lang/String;'
+integer='Ljava/lang/Integer;'
+for os in (False,True):
+    name=repo+('$openSubDeferred$1' if os else '$assrtDeferred$1')
+    f=sub/(name+'.smali')
+    this=prefix+'subtitle/'+name+';'
+    src=f.read_text()
+    # The new worker returns its own outcome on both immediate and suspended completion.
+    reg='v0' if os else 'p1'
+    start=src.index('    check-cast '+reg+', Lkotlin/Result;')
+    end=src.index('    goto :goto_1',start)
+    src=src[:start]+src[end:]
+    if os:
+        start=src.index('    iget-object v0, p0, '+this+'->this$0:',src.index('    :goto_0'))
+        code=f'''    iget-object v1, v1, {settings}->openSubtitlesApiKey:{string}
+    iget-object v3, p0, {this}->$mediaItem:{entity}
+    iput v2, p0, {this}->label:I
+    iget-object v2, p0, {this}->$effectiveQuery:{string}
+    invoke-static {{v3, v2, v1, v5, p0}}, {worker}->openSubs({entity}{string}{string}{string}{cs})Ljava/lang/Object;
+    move-result-object v0
+    if-ne v0, v10, :goto_1
+    return-object v10
+    :goto_1
+    invoke-static {{v0, v12}}, {worker}->results(Ljava/lang/Object;Ljava/util/List;)Ljava/util/List;
+    move-result-object v11
+'''
+    else:
+        start=src.index('    iget-object v1, p0, '+this+'->$mediaItem:',src.index('    :cond_2'))
+        code=f'''    iget-object v1, p0, {this}->$mediaItem:{entity}
+    iget-object v7, p0, {this}->$effectiveQuery:{string}
+    iget-object p1, p1, {settings}->assrtToken:{string}
+    iput v4, p0, {this}->label:I
+    invoke-static {{v1, v7, p1, p0}}, {worker}->assrt({entity}{string}{string}{cs})Ljava/lang/Object;
+    move-result-object p1
+    if-ne p1, v0, :goto_1
+    return-object v0
+    :goto_1
+    invoke-static {{p1, v3}}, {worker}->results(Ljava/lang/Object;Ljava/util/List;)Ljava/util/List;
+    move-result-object v2
+'''
+    f.write_text(src[:start]+code+src[src.index('    :goto_3',start):])
+
+# A blank input requests automatic matching. Do not convert a numeric filename
+# into a manual override. Merge only when all three concurrent jobs are done.
+f=sub/(repo+'.smali')
+s=f.read_text()
+start=s.index('    invoke-static {v7}, Lkotlin/text/StringsKt;->isBlank(')
+end=s.index('    :cond_4',start)
+anchor='    invoke-static {v6}, Lcoil/util/-Bitmaps;->build(Ljava/util/List;)Lkotlin/collections/builders/ListBuilder;'
+# Both the sidecar scan and the hash job need the original entity (v9).
+media_load=f'    iget-object v9, v0, {prefix}subtitle/{repo};->$mediaItem:{entity}\n'
+assert s[start:end].count(media_load)==1
+edit(f,[(s[start:end],media_load),(anchor,'    invoke-static {v6}, '+worker+'->merge(Ljava/util/List;)V\n'+anchor)])
+
+# Apply identical season/episode checks when downloading the selected file.
+f=sub/'AssrtSubtitleClient$fetchSubtitleBytes$2.smali'
+anchor='    invoke-static {v9, v10}, Ltv/repair/Assrt;->detail(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;\n\n    move-result-object v12'
+this=prefix+'subtitle/AssrtSubtitleClient$fetchSubtitleBytes$2;'
+edit(f,[(anchor,anchor+f'''
+    iget-object v9, v1, {this}->$season:{integer}
+    iget-object v0, v1, {this}->$episode:{integer}
+    invoke-static {{v12, v9, v0}}, {ep}->detail({string}{integer}{integer}){string}
+    move-result-object v12''')])
+f=sub/'SubtitleCharsetConverter.smali'
+s=f.read_text()
+start=s.index('    :cond_2\n',s.index('.method public static extractAndConvertToUtf8'))
+end=s.index('    move-result-object v4',start)
+edit(f,[(s[start:end],f'''    :cond_2
+    invoke-static {{v0, p2, p3}}, {ep}->zip(Ljava/util/List;{integer}{integer})Ljava/util/List;
+    move-result-object v0
+'''+s[start+len('    :cond_2\n'):end])])
+f=sub/'OnlineSubtitleRepository$downloadAndPrepareSubtitle$2.smali'
+for r in ['v13','v1']:
+    for member in ['Season','Episode']:
+        edit(f,[(f'    invoke-virtual {{{r}}}, {entity}->get{member}(){integer}',
+                 f'    invoke-static {{{r}}}, {worker}->{member.lower()}({entity}){integer}')])
+# A filename prefix alone is insufficient, e.g. episode 1 vs 10.
+f=data/'nas/SmbNasClient$findSidecarSubtitles$2.smali'
+for r in ['v0','v8']:
+    edit(f,[(f'    invoke-static {{{r}, v7, v10}}, Lkotlin/text/StringsKt__StringsJVMKt;->startsWith({string}{string}Z)Z',
+             f'    invoke-static {{{r}, v7}}, {ep}->sidecar({string}{string})Z')])
+
+edit(base/'components/OnlineSubtitleDialogKt$OnlineSubtitleDialog$find$1.smali',
+    [('Ltv/repair/Assrt;->notice(',worker+'->notice(')])
+edit(sub/'OpenSubtitlesClient$downloadSubtitleBytes$2.smali',
+    [('tv_for_nas v0.1.0','Orson_TV v0.6.2')])

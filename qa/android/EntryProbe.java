@@ -39,7 +39,51 @@ public final class EntryProbe extends Activity {
         }
         return rows;
     }
+    @SuppressWarnings("unchecked")
+    private static void subtitleProbe()throws Exception{
+        String pkg="org.orson.tvplayer.data.subtitle.";
+        for(String worker:new String[]{"OnlineSubtitleRepository$searchAllSources$2","OnlineSubtitleRepository$searchAllSources$2$assrtDeferred$1",
+                "OnlineSubtitleRepository$searchAllSources$2$openSubDeferred$1","OnlineSubtitleRepository$downloadAndPrepareSubtitle$2",
+                "AssrtSubtitleClient$fetchSubtitleBytes$2","SubtitleCharsetConverter"})
+            Class.forName(pkg+worker).getDeclaredMethods();
+        Object show=create("local.MediaItemEntity",70L,"Goblin.S01E05.NEXT.mkv","Drama/Goblin/S01/Goblin.S01E05.NEXT.mkv");
+        Class<?> media=show.getClass();
+        for(String key:Arrays.asList("isTvShow","season","episode","title","year")){
+            Field field=media.getDeclaredField(key);field.setAccessible(true);
+            if(key.equals("isTvShow"))field.setBoolean(show,true);
+            else if(key.equals("title"))field.set(show,"Goblin");
+            else field.set(show,key.equals("season")?1:key.equals("episode")?5:2016);
+        }
+        Class<?> target=Class.forName("tv.orson.SubTarget");
+        Class<?> source=Class.forName("tv.orson.SubtitleSearch$Source");
+        Class<?> api=Class.forName("tv.orson.SubtitleSearch");
+        Object t=target.getDeclaredConstructor(media,String.class,String.class).newInstance(show,"Goblin",null);
+        List<String> sent=new ArrayList<>();
+        Object mock=Proxy.newProxyInstance(source.getClassLoader(),new Class<?>[]{source},(o,m,args)->{
+            String q=(String)args[0];sent.add(q);
+            return sent.size()==1?"{\"sub\":{\"subs\":[{\"id\":10,\"native_name\":\"Goblin Slayer S01E05\"}]}}":
+                "{\"sub\":{\"subs\":[{\"id\":20,\"native_name\":\"鬼怪.第5集.简体\"},{\"id\":30,\"native_name\":\"Goblin.S02E05\"}]}}";
+        });
+        Object outcome=api.getDeclaredMethod("search",target,boolean.class,source).invoke(null,t,false,mock);
+        List<Object> rows=(List<Object>)Class.forName("kotlin.collections.builders.ListBuilder").getConstructor(int.class).newInstance(10);
+        rows.addAll((List<?>)api.getMethod("results",Object.class,List.class).invoke(null,outcome,new ArrayList<>()));
+        api.getMethod("merge",List.class).invoke(null,rows);
+        if(sent.size()!=2||!sent.get(0).equals("鬼怪 S01E05")||rows.size()!=1||
+            !"assrt_20".equals(rows.get(0).getClass().getField("id").get(rows.get(0))))throw new AssertionError("subtitle match "+sent+" size "+rows.size());
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+        try(java.util.zip.ZipOutputStream z=new java.util.zip.ZipOutputStream(out)){
+            for(String name:new String[]{"Goblin.S02E05.chs.ass","Goblin.05.srt","Goblin.06.ass"}){
+                z.putNextEntry(new java.util.zip.ZipEntry(name));
+                z.write("1\n00:00:00,200 --> 00:00:01,600\n测试字幕\n".getBytes("UTF-8"));z.closeEntry();
+            }
+        }
+        Object payload=Class.forName(pkg+"SubtitleCharsetConverter").getMethod("extractAndConvertToUtf8",byte[].class,String.class,Integer.class,Integer.class)
+            .invoke(null,out.toByteArray(),"sub.zip",1,5);
+        if(!"Goblin.05.srt".equals(payload.getClass().getField("entryFileName").get(payload)))throw new AssertionError("zip");
+        System.out.println("OK actual subtitle DEX, Goblin fallback, wrong title/season rejected, ZIP episode chosen");
+    }
     public static void main(String...args)throws Exception{
+        subtitleProbe();
         for(String cls:Arrays.asList("org.orson.tvplayer.AppContainer","org.orson.tvplayer.data.nas.SmbNasClient",
                 "org.orson.tvplayer.data.local.MediaLibraryRepository$scan$1",
                 "tv.orson.SeriesLookup","tv.orson.Nfo","tv.orson.MatchMemory","tv.orson.MatchCenter",

@@ -2,7 +2,7 @@
 
 Android TV 局域网媒体播放器，支持 SMB 文件浏览、海报墙、断点续播、影片识别、字幕检索与时间轴校正。适用于 Android 7.0 及以上、支持 32 位 ARM 应用的电视。
 
-**[获取 0.6.1 公开版 APK](dist/Orson_TV-0.6.1-public-armeabi-v7a.apk)** · [SHA-256 校验文件](dist/SHA256SUMS.txt)
+**[获取 0.6.2 公开版 APK](dist/Orson_TV-0.6.2-public-armeabi-v7a.apk)** · [SHA-256 校验文件](dist/SHA256SUMS.txt)
 
 在 GitHub 文件页选择「Download raw file」即可下载。也可在 Releases 的版本说明中直接下载。
 
@@ -19,6 +19,15 @@ Android TV 局域网媒体播放器，支持 SMB 文件浏览、海报墙、断�
 - 电视剧推荐使用 `剧名/Season 02/01.mkv`。纯数字集可结合父目录及相邻集的名称识别。合并集按单一文件保留进度。
 - 本地资料支持同名 NFO、`movie.nfo`、`tvshow.nfo` 和本地海报，详见 [NFO 说明](nfo/README.md)。
 - 批量重试每次最多处理 12 部或组。保存时可关闭匹配记忆，也可在匹配中心清除已有记忆。
+
+## 搜索在线字幕
+
+在详情页或播放时打开字幕搜索。无需重新扫描片库。已配置的射手网和 OpenSubtitles 会分别查找，再与同目录外挂字幕合并。请勿把 API 密钥填进片名框。
+
+- **先看季集号。** 例如《鬼怪》第 5 集可以使用 `Goblin.S01E05.mkv`，也可放在 `韩剧/Goblin/Season 01/05.mkv`。若页面显示的剧名不对，可以只改搜索词。手动换片名后不再携带原来的影片编号和文件指纹，仍按当前集筛选。
+- **按结果决定是否换词。** 已有可靠的中文同集结果或文件指纹匹配时就停止。首轮只有无关结果时会尝试别名或整季搜索。已识别的《鬼怪》可识别 Goblin、鬼怪、孤单又灿烂的神、도깨비 和 Guardian: The Lonely and Great God 等写法。其他片名结合原名、现有译名词表和文件夹线索。
+- **看候选标记。** 「同集」表示集号相符，「整季/合集」表示可能包含多集，「集号待核对」表示片名相符但信息不足。「同版线索」依据发布组、片源和分辨率等判断，不能保证逐帧同步。选择字幕包后会检查内部文件名，找不到相符集数时可换另一个包。
+- **限制联网开销。** 每个已配置的在线来源最多尝试 3 个检索条件，服务拒绝密钥或限流后不继续换词。搜索在后台执行，只在搜索字幕时触发。没有新增常驻服务，不上传视频内容。
 
 ## 一次匹配整剧
 
@@ -67,3 +76,10 @@ bash subs/tests/check.sh
 ```
 
 脚本验证公开版包名、备份开关、启动设置、安装包内容、签名和文件对齐。词表来源、许可和派生方式详见 [数据声明](match/data/NOTICE.txt) 和 [许可文本](match/data/LICENSE.txt)。第三方组件各自保留原有许可。
+
+## 0.6.2 字幕搜索
+
+- `match/src/tv/orson/SubTarget.java` 复用片库片名、目录、别名与季集识别。检索只使用经过筛选的片名，手动改词时不复用原编号和指纹。
+- `SubtitleSearch.java` 沿用射手网已选线路、HTTPS 校验和短期缓存。OpenSubtitles 使用 HTTPS，按电影编号或剧集父编号分流，回退到片名时去除编号。两路在原有协程的 IO 调度器内运行，独立处理失败。每个来源最多尝试 3 个条件，超过 6.5 秒不再启动新的尝试。进行中的网络请求使用自身的超时值。
+- `SubRank.java` 核对类型、父编号、年份和季集号，按指纹、片名、季集、语言及版本线索排序。下载量只提供少量加分。`SubEpisode.java` 同时用于候选、同目录字幕边界和包内选集。`subs/patch.py` 对接搜索与下载，保留原有字幕显示、校时、缓存及播放器。
+- 参考 [Kodi 的 OpenSubtitles 插件检索测试](https://github.com/opensubtitles-dev/service.subtitles.opensubtitles-com/blob/fafd43e0a019b1904fdda8c3c44b62e5da150a1c/tests/test_search_chain.py)、[Jellyfin 的媒体过滤](https://github.com/jellyfin/jellyfin-plugin-opensubtitles/blob/3e1ea6408e3f60502b9222bee0fd741f9963693a/Jellyfin.Plugin.OpenSubtitles/OpenSubtitleDownloader.cs)、[Bazarr 的匹配评分](https://github.com/morpheus65535/bazarr/blob/5406d98d5efa630f7f491216133d81905a819431/custom_libs/subliminal_patch/score.py) 和 [Subliminal 的版本匹配](https://github.com/Diaoul/subliminal/blob/9904d0894739c073baa5b8a3a4c8edf0ac56c85f/src/subliminal/matches.py)。本实现使用项目已有的片名和本地资料规则。

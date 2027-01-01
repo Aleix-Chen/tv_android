@@ -12,7 +12,7 @@ import org.objectweb.asm.tree.analysis.*;
 
 class CheckDex extends DexFileReader {
     CheckDex(Path p)throws IOException{super(p);}
-    static Set<String> selected=Set.of("MediaLibraryRepository$applyMetadataMatch$2","MediaDetailScreenKt$IdentifyDialog$1$1$1$5$1$2$2$1$1","DefaultRenderersFactory","PlayerController$attachListeners$1","PlayerView","MediaFilenameParser","AutoMetadataScraper$Batch","MainActivity","AppContainer","TvForNasApplication","TmdbApiClient$Batch$resolve$2",
+    static Set<String> selected=Set.of("OnlineSubtitleDialogKt$OnlineSubtitleDialog$find$1","OnlineSubtitleRepository$searchAllSources$2","OnlineSubtitleRepository$searchAllSources$2$assrtDeferred$1","OnlineSubtitleRepository$searchAllSources$2$openSubDeferred$1","OnlineSubtitleRepository$downloadAndPrepareSubtitle$2","AssrtSubtitleClient$fetchSubtitleBytes$2","SubtitleCharsetConverter","SmbNasClient$findSidecarSubtitles$2","MediaLibraryRepository$applyMetadataMatch$2","MediaDetailScreenKt$IdentifyDialog$1$1$1$5$1$2$2$1$1","DefaultRenderersFactory","PlayerController$attachListeners$1","PlayerView","MediaFilenameParser","AutoMetadataScraper$Batch","MainActivity","AppContainer","TvForNasApplication","TmdbApiClient$Batch$resolve$2",
         "SmbNasClient$scanMediaFiles$2","MediaLibraryRepository$scan$1","MediaItemEntity","CharsKt","-Bitmaps","-Collections","Okio",
         "PlayerController","MediaDetailScreenKt$MediaDetailScreen$6","LibraryArtworkKt","InfuseComponentsKt$TvFocusButton$4",
         "OnlineSubtitleDialogKt$OnlineSubtitleDialog$1","PlayerScreenKt$SubtitleControls$1","PlayerScreenKt$PlayerScreen$6$1",
@@ -51,6 +51,16 @@ class CheckDex extends DexFileReader {
         unknown.add(owner+"."+ref+" in "+here);
     }
     public static void main(String...args)throws Exception{
+        // org.json is supplied by Android. Verify calls against the SDK's API jar.
+        try(JarFile sdk=new JarFile(System.getenv("ANDROID_HOME")+"/platforms/android-35/android.jar")){
+            for(String name:List.of("org/json/JSONArray","org/json/JSONObject")){
+                ClassNode node=new ClassNode();
+                new ClassReader(sdk.getInputStream(sdk.getJarEntry(name+".class"))).accept(node,ClassReader.SKIP_CODE);
+                Map<String,Integer> index=new HashMap<>();
+                for(MethodNode method:node.methods)index.put(method.name+method.desc,method.access);
+                members.put(name,index);
+            }
+        }
         for(String name:new String[]{"classes","classes2","classes3","classes4"}){
             new DexFileReader(Path.of(name+".dex")).accept(new DexFileVisitor(){
                 public DexClassVisitor visit(int access,String owner,String parent,String[] itfs){
@@ -82,7 +92,7 @@ class CheckDex extends DexFileReader {
                     checked.add(node.name.startsWith("coil/util/_") ? "-" + simple.substring(1) : simple);
                     for(MethodNode m:node.methods){
                         if((m.access & (Opcodes.ACC_ABSTRACT|Opcodes.ACC_NATIVE))!=0)continue;
-                        if(!node.name.startsWith("tv/orson/")&&!m.name.startsWith("invoke")&&!Set.of("MediaDetailScreen","create","initializePlayer","onPlayerError","buildVideoRenderers","setPlayer","<clinit>","metadata","backupMatch","onCreate","access$insert","resolve","saveMetadata","getMetadataSource","getMetadataSourceLabel","HomeScreen","getEpisodeTag","needsTmdb","SpotlightButton","ChoiceRow","LibraryImage","<init>").contains(m.name))continue;
+                        if(!node.name.startsWith("tv/orson/")&&!m.name.startsWith("invoke")&&!Set.of("extractAndConvertToUtf8","MediaDetailScreen","create","initializePlayer","onPlayerError","buildVideoRenderers","setPlayer","<clinit>","metadata","backupMatch","onCreate","access$insert","resolve","saveMetadata","getMetadataSource","getMetadataSourceLabel","HomeScreen","getEpisodeTag","needsTmdb","SpotlightButton","ChoiceRow","LibraryImage","<init>").contains(m.name))continue;
                         m.maxStack=256;
                         try{
                             new Analyzer<BasicValue>(new BasicVerifier()).analyze(node.name,m);n++;

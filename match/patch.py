@@ -21,7 +21,7 @@ one(root/'kotlin/text/CharsKt.smali',anchor,anchor.split('\n')[0]+'''
     const/4 v3, 0x0
     goto :goto_38''')
 for p in ['ui/screens/SettingsScreenKt','data/subtitle/AssrtSubtitleClient$fetchSubtitleBytes$2','data/metadata/BackupMetadataClient$search$2']:
-    one(app/(p+'.smali'),'0.4.3','0.6.1')
+    one(app/(p+'.smali'),'0.4.3','0.6.2')
 # Keep group 1 = numeric TMDB id, group 2 = IMDb id. Both the filename and
 # the immediate directory parser use the same TAG expression.
 import json,re

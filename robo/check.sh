@@ -16,9 +16,9 @@ cp -r ../match/stubs/* stubs/
 sed -i 's/throw new AssertionError();/return Boolean.TRUE;/' stubs/kotlinx/coroutines/JobKt.java
 sed -i 's/public LibraryAction/public kotlin.jvm.functions.Function0 run; public LibraryAction/;s/callback){}/callback){run=callback;}/' stubs/org/orson/tvplayer/ui/screens/LibraryAction.java
 python3 ../match/generate.py .
-javac --release 8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d bin $(find stubs -name '*.java'|grep -v 'tv/repair') ../match/tests/legacy/{TitleHints,MovieLookup}.java ../match/src/tv/orson/*.java TitleIndex.java
+javac --release 8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d bin $(find stubs -name '*.java'|grep -vE 'tv/repair/(TitleHints|MovieLookup).java') ../match/tests/legacy/{TitleHints,MovieLookup}.java ../match/src/tv/orson/*.java TitleIndex.java
 cp="bin:$jars:cp/*:$sdk"
-javac -proc:none -encoding UTF-8 -cp "$cp" -d bin MatchUiTest.java Sdk34.java
+javac -proc:none -encoding UTF-8 -cp "$cp" -d bin MatchUiTest.java SearchTest.java Sdk34.java
 mkdir -p bin/META-INF/services
 echo tv.orson.Sdk34 > bin/META-INF/services/org.robolectric.pluginapi.SdkProvider
 menu=false
@@ -34,4 +34,4 @@ if [ "$#" = 2 ]; then
   cp="$temp/*:$cp:$(find "$mod" -name "kotlinx-serialization-*-jvm-1.7.3.jar"|paste -sd:)"
   menu=true
 fi
-java -Dorson.menu.dex="$menu" -Drobolectric.offline=true -Drobolectric.dependency.dir="$PWD" -cp "$cp" org.junit.runner.JUnitCore tv.orson.MatchUiTest
+java -Dorson.menu.dex="$menu" -Drobolectric.offline=true -Drobolectric.dependency.dir="$PWD" -cp "$cp" org.junit.runner.JUnitCore tv.orson.MatchUiTest tv.orson.SearchTest
