@@ -1,12 +1,14 @@
 # Orson_TV
 
-**[下载 0.6.1 公开版](https://github.com/Aleix-Chen/tv_android/releases/tag/v0.6.1-public)** · [公开版代码与构建说明](https://github.com/Aleix-Chen/tv_android/tree/public)
+**[下载 0.6.2 公开版](https://github.com/Aleix-Chen/tv_android/releases/tag/v0.6.2-public)** · [公开版代码与构建说明](https://github.com/Aleix-Chen/tv_android/tree/public)
 
 适用于支持 armeabi-v7a 的 Android TV。公开版采用独立应用 ID `org.orson.tvplayer.standard`，可与其他版本并存。首次启动需自行添加媒体库，按需在设置中填写 TMDB、Assrt、OpenSubtitles 凭据。安装包不附带账号、密钥或媒体数据。新版本支持文件夹剧集识别、拼音缩写、NFO、匹配中心、字幕校时和自适应缓冲。
 
+0.6.2 增强射手网和 OpenSubtitles 字幕搜索。系统结合多语片名、季集号、文件指纹和发行版本筛选字幕，下载整季包时会复核集数。已安装 0.6.1 公开版可直接升级，无需重扫媒体库。
+
 0.6.1 可在「更新影片资料 → 智能影片匹配中心 → 整剧」一次匹配同组未识别剧集。MKV 启动时会分别处理读取超时和无首帧，使用顺序读取时可能限制快进。已安装 0.6.0 公开版可直接升级。
 
-请从 `public` 分支或 `v0.6.1-public` 标签构建公开版。下文及本分支的 Gradle 工程用于维护早期版本。
+请从 `public` 分支或 `v0.6.2-public` 标签构建公开版。下文及本分支的 Gradle 工程用于维护早期版本。
 
 ## tv_for_nas 早期 Gradle 工程
 
