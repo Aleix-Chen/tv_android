@@ -276,7 +276,7 @@ fun SettingsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "按确定键打开输入框后，可在电脑终端执行 ~/tv_android/scripts/adb_tv_debug.sh 192.168.31.239 input \"你的密钥\" 一秒隔空输入。",
+                    text = "按确定键打开输入框，输入自己的服务密钥后保存。留空可清除。",
                     color = InfuseColors.AmberGlow,
                     fontSize = 12.sp
                 )

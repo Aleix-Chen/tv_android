@@ -1,5 +1,4 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -7,13 +6,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-}
-
-val localProps = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) {
-        file.inputStream().use { load(it) }
-    }
 }
 
 android {
@@ -30,17 +22,17 @@ android {
         buildConfigField(
             "String",
             "DEFAULT_TMDB_API_KEY",
-            "\"${localProps.getProperty("TMDB_API_KEY", "")}\""
+            "\"\""
         )
         buildConfigField(
             "String",
             "DEFAULT_ASSRT_TOKEN",
-            "\"${localProps.getProperty("ASSRT_TOKEN", "")}\""
+            "\"\""
         )
         buildConfigField(
             "String",
             "DEFAULT_OPENSUBTITLES_API_KEY",
-            "\"${localProps.getProperty("OPENSUBTITLES_API_KEY", "")}\""
+            "\"\""
         )
 
         val abiFilter = (project.findProperty("abiFilter") as? String)?.trim().orEmpty()

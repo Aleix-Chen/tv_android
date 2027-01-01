@@ -1,4 +1,12 @@
-# tv_for_nas
+# Orson_TV
+
+**[下载 0.6.0 公开版](https://github.com/Aleix-Chen/tv_android/releases/tag/v0.6.0-public)** · [公开版代码与构建说明](https://github.com/Aleix-Chen/tv_android/tree/public)
+
+适用于支持 armeabi-v7a 的 Android TV。公开版采用独立应用 ID `org.orson.tvplayer.standard`，可与其他版本并存。首次启动需自行添加媒体库，按需在设置中填写 TMDB、Assrt、OpenSubtitles 凭据。安装包不附带账号、密钥或媒体数据。新版本支持文件夹剧集识别、拼音缩写、NFO、匹配中心、字幕校时和自适应缓冲。
+
+请从 `public` 分支或 `v0.6.0-public` 标签构建公开版。下文及本分支的 Gradle 工程用于维护早期版本。
+
+## tv_for_nas 早期 Gradle 工程
 
 面向 **Android TV** 的家庭影院级 NAS 视频播放器，界面与交互参考 macOS / Apple TV 上的 **Infuse** 设计，支持局域网 **SMB v2/v3** 高码率蓝光原盘流式直连、**TMDB 海报墙自动刮削**、**4K 杜比视界 (Dolby Vision) / 杜比全景声 (Dolby Atmos) 硬件直通 + 内置 FFmpeg 全格式软解兜底**，以及 **射手网 (Assrt) + OpenSubtitles 双源在线字幕搜索**。
 
@@ -66,16 +74,18 @@ app/src/main/java/com/aleix/tvfornas/
 - 应用内顶部媒体架可切换最近观看、最近新增或关闭。清空最近观看不会删掉播放进度。首页右侧切换清单与海报。在设置中调整标题、文件名、扩展名、已看标记与防剧透。低配置电视可关闭背景图并改用清单。
 - 「找字幕」会自动查询已启用的来源。搜索结果支持方向键上下滚动，确定键加载选中字幕。
 
-### TCL 32 位 ARM 并排测试
+### Android TV 32 位 ARM 并排测试
 
 以下命令构建独立包 `com.aleix.tvfornas.preview`（家庭影院 · 预览版）。它与原包分别保存 NAS、设置和进度。升级原包需使用原签名，构建时去掉 `-PtvPreview=true`。
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug -PabiFilter=armeabi-v7a -PtvPreview=true
+mkdir -p dist
 cp app/build/outputs/apk/debug/app-debug.apk dist/tv_for_nas-0.2.0-armeabi-v7a-preview.apk
-adb connect 192.168.31.239:5555
-adb -s 192.168.31.239:5555 install -r dist/tv_for_nas-0.2.0-armeabi-v7a-preview.apk
-adb -s 192.168.31.239:5555 shell am start -n com.aleix.tvfornas.preview/com.aleix.tvfornas.MainActivity
+read -r -p "电视地址 " TV_IP
+adb connect "${TV_IP}:5555"
+adb -s "${TV_IP}:5555" install -r dist/tv_for_nas-0.2.0-armeabi-v7a-preview.apk
+adb -s "${TV_IP}:5555" shell am start -n com.aleix.tvfornas.preview/com.aleix.tvfornas.MainActivity
 ```
 
 若电视限制 ADB 安装，可使用 U 盘或电视端文件管理器安装预览包。仓库原有 `scripts/adb_tv_debug.sh` 默认指向原包，预览版请使用上面的命令。
@@ -90,25 +100,19 @@ adb -s 192.168.31.239:5555 shell am start -n com.aleix.tvfornas.preview/com.alei
 
 编译产物位于：`app/build/outputs/apk/debug/app-debug.apk`。
 
-> **可选预置密钥**：你可以在项目根目录的 `local.properties` 中预先写入以下配置（免去在电视上手动输入）：
-> ```properties
-> TMDB_API_KEY=你的TMDB密钥或v4_Bearer_Token
-> ASSRT_TOKEN=你的射手网Assrt_Token
-> OPENSUBTITLES_API_KEY=你的OpenSubtitles_API_Key
-> ```
+在电视设置中填写自己的服务密钥。构建不读取本地服务凭据。
 
 ### 2. 中后期连接电视 ADB 无线调试
 
-确保电脑与 Android TV 处于同一局域网，并在电视 **设置 → 关于本机 → 连续点击「版本号」7 次开启开发者选项 → 开启「网络调试 / ADB 调试」**，记下电视的局域网 IP（例如 `192.168.31.88`）：
+将电视与电脑连接到同一个局域网，在电视上启用 ADB 调试，按提示输入电视地址。
 
 ```bash
-# 一键连接电视、编译安装并自动启动 tv_for_nas
+read -r -p "电视地址 " TV_IP
+# 连接电视、编译安装并自动启动 tv_for_nas
 chmod +x scripts/adb_tv_debug.sh
-./scripts/adb_tv_debug.sh 192.168.31.88 install
+./scripts/adb_tv_debug.sh "$TV_IP" install
 
 # 实时查看电视上的杜比硬解 MediaCodec / HDMI AudioSink / FFmpeg / SMB 流日志
-./scripts/adb_tv_debug.sh 192.168.31.88 logs
+./scripts/adb_tv_debug.sh "$TV_IP" logs
 
-# 在电视「设置」页聚焦密钥输入框时，从电脑一键隔空输入长 API Key
-./scripts/adb_tv_debug.sh 192.168.31.88 input "你的API_KEY"
 ```

@@ -7,8 +7,15 @@ local.properties
 .idea/
 .DS_Store
 *.apk
-!dist/
-!dist/*.apk
+dist/
+*.p12
+*.pass
+*.pem
+*.idsig
+.env*
+*.db
+*.sqlite*
+/tools/orson-*/
 *.aab
 *.keystore
 *.jks

@@ -505,7 +505,7 @@ private fun AddSmbServerDialog(
 ) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("家庭 NAS") }
-    var host by remember { mutableStateOf("192.168.31.") }
+    var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("445") }
     var shareName by remember { mutableStateOf("video") }
     var basePath by remember { mutableStateOf("") }
@@ -553,7 +553,7 @@ private fun AddSmbServerDialog(
                     OutlinedTextField(
                         value = host,
                         onValueChange = { host = it },
-                        label = { Text("NAS IP 或主机名 (如 192.168.31.100)") },
+                        label = { Text("NAS IP 或主机名") },
                         singleLine = true,
                         modifier = Modifier.weight(1.4f)
                     )

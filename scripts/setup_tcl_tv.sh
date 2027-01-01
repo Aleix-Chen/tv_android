@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# TCL Smart TV Pro (T966D5 / Android 14 / armeabi-v7a) 纯净部署脚本（仅方案 A 安装与确认）
+# TCL Android TV 纯净部署脚本（仅方案 A 安装与确认）
 #
 # 执行范围（不删除任何软件、不禁用任何系统/广告组件、不冻结原厂灵控桌面 com.tcl.cyberui）：
 #   1. 检查局域网连通性与 ADB 授权状态
@@ -10,11 +10,11 @@ set -euo pipefail
 #   3. 安装并启动自研应用 tv_for_nas，输出部署确认结果
 #
 # 用法：
-#   一键部署与确认:      ./scripts/setup_tcl_tv.sh 192.168.31.239
-#   还原原厂默认主页键:  ./scripts/setup_tcl_tv.sh 192.168.31.239 rollback
+#   一键部署与确认:      ./scripts/setup_tcl_tv.sh "$TV_IP"
+#   还原原厂默认主页键:  ./scripts/setup_tcl_tv.sh "$TV_IP" rollback
 # ==============================================================================
 
-TV_IP="${1:-192.168.31.239}"
+TV_IP="${1:?请提供电视地址或主机名}"
 MODE="${2:-apply}"
 
 if [[ "$TV_IP" != *:* ]]; then

@@ -14,14 +14,14 @@ set -euo pipefail
 #   7. input <文本> 向电视当前聚焦的输入框一键隔空输入长 API 密钥或 URL
 #
 # 示例:
-#   ./scripts/adb_tv_debug.sh 192.168.31.239 logs
-#   ./scripts/adb_tv_debug.sh 192.168.31.239 ui-dump
-#   ./scripts/adb_tv_debug.sh 192.168.31.239 screenshot
-#   ./scripts/adb_tv_debug.sh 192.168.31.239 push-apk
-#   ./scripts/adb_tv_debug.sh 192.168.31.239 key down
+#   ./scripts/adb_tv_debug.sh "$TV_IP" logs
+#   ./scripts/adb_tv_debug.sh "$TV_IP" ui-dump
+#   ./scripts/adb_tv_debug.sh "$TV_IP" screenshot
+#   ./scripts/adb_tv_debug.sh "$TV_IP" push-apk
+#   ./scripts/adb_tv_debug.sh "$TV_IP" key down
 # ==============================================================================
 
-TV_IP="${1:-192.168.31.239}"
+TV_IP="${1:?请提供电视地址或主机名}"
 ACTION="${2:-logs}"
 PACKAGE_NAME="com.aleix.tvfornas"
 MAIN_ACTIVITY="com.aleix.tvfornas/.MainActivity"
