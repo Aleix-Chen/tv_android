@@ -217,6 +217,88 @@ public class MatchUiTest {
     MatchMemory.clear();assertNull(MatchMemory.recall(next,parsed));
     dialog.dismiss();
  }
+ private List<MediaItemEntity> firstLove(){
+    List<MediaItemEntity> rows=new ArrayList<>();
+    for(int i=1;i<=15;i++){
+        MediaItemEntity e=new MediaItemEntity();
+        e.id=i;e.tv=true;e.title="First Love";e.seriesKey="title_first love";
+        e.fileName="First.Love.S01E"+(i<10?"0":"")+i+".mkv";
+        e.path="volume"+i+"/"+e.fileName;e.episode=i;e.season=1;e.year=2022;
+        if(i==10)e.tmdb=101;
+        if(i==11)e.provider="NFO";
+        if(i==12)e.server=2;
+        if(i==13)e.year=1999;
+        if(i==14)e.imdb="tt1234567";
+        if(i==15)e.douban="7654321";
+        rows.add(e);
+    }
+    MediaLibraryRepository$applyMetadataMatch$2.calls.clear();
+    return rows;
+ }
+ private void assertSaved(int n){
+    List<MediaLibraryRepository$applyMetadataMatch$2> calls=MediaLibraryRepository$applyMetadataMatch$2.calls;
+    assertEquals(n,calls.size());
+    Set<Long> ids=new TreeSet<>();
+    for(MediaLibraryRepository$applyMetadataMatch$2 call:calls){
+        assertTrue(call.pendingOnly);
+        assertNotNull(call.groupBatch);
+        assertSame(calls.get(0).groupBatch,call.groupBatch);
+        assertTrue(ids.add(call.itemId));
+    }
+    for(long id=1;id<=n;id++)assertTrue(ids.contains(id));
+ }
+ @Test public void nineFromOneLibraryRow()throws Exception{
+    Activity a=Robolectric.buildActivity(Activity.class).setup().get();
+    MatchCenter.attach(a);
+    AppContainer repo=new AppContainer();
+    RealNetworkObserver net=new RealNetworkObserver();
+    net.listener=new TmdbApiClient(){
+        public ArrayList<TmdbTitle> searchLocalized(String kind,String query,Integer year,String key,String lang){
+           assertEquals("tv",kind);assertEquals("First Love",query);requests++;
+           TmdbTitle t=new TmdbTitle();t.id=88;t.title="初恋";t.year=2022;t.overview="First Love";
+           return new ArrayList<>(Collections.singleton(t));
+        }
+    };
+    repo.settingsRepository=net;
+    AppSettings cfg=new AppSettings();cfg.tmdbApiKey="test-only";
+    tap(a,MatchCenter.action(firstLove(),cfg,repo,id->null));
+    dialog=(MatchCenter)ShadowDialog.getLatestDialog();
+    await("整剧  1");view("整剧  1").performClick();
+    clickRow("First Love   ·   9 集");await("找到 1");clickRow("TMDB 88");
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Button all=ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE);
+    assertEquals("整剧 9 集",all.getText().toString());all.performClick();
+    await("保存已选  9");view("保存已选").performClick();
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+    await("已保存 9");assertEquals(1,requests);assertSaved(9);dialog.dismiss();
+ }
+ private void pickFromDetail(int button,int count)throws Exception{
+    Activity a=Robolectric.buildActivity(Activity.class).setup().get();
+    MatchCenter.attach(a);
+    List<MediaItemEntity> rows=firstLove();
+    if(button==DialogInterface.BUTTON_NEUTRAL)rows.get(8).season=2;
+    DetailSeries.observe(rows);
+    List<Object> results=new ArrayList<>();
+    Object state=DetailSeries.apply(new AppContainer(),rows.get(0),"test-only",
+        new ManualMetadataCandidate(88,"初恋","",2022,true),new kotlin.coroutines.Continuation(){
+          public kotlin.coroutines.CoroutineContext getContext(){return kotlin.coroutines.EmptyCoroutineContext.INSTANCE;}
+          public void resumeWith(Object value){results.add(value);}
+        });
+    assertEquals(kotlin.coroutines.intrinsics.CoroutineSingletons.COROUTINE_SUSPENDED,state);
+    for(int n=0;n<400&&ShadowAlertDialog.getLatestAlertDialog()==null;n++){
+        Shadows.shadowOf(Looper.getMainLooper()).idle();Thread.sleep(5);
+    }
+    AlertDialog ask=ShadowAlertDialog.getLatestAlertDialog();
+    assertNotNull(ask);assertEquals("整剧 9 集",ask.getButton(DialogInterface.BUTTON_POSITIVE).getText().toString());
+    if(button==0)ask.cancel();else ask.getButton(button).performClick();
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(Collections.singletonList(count>0),results);assertSaved(count);
+ }
+ @Test public void allFromDetail()throws Exception{pickFromDetail(DialogInterface.BUTTON_POSITIVE,9);}
+ @Test public void seasonFromDetail()throws Exception{pickFromDetail(DialogInterface.BUTTON_NEUTRAL,8);}
+ @Test public void oneFromDetail()throws Exception{pickFromDetail(DialogInterface.BUTTON_NEGATIVE,1);}
+ @Test public void cancelDetail()throws Exception{pickFromDetail(0,0);}
  @Test public void noBundledKeyNoSearch()throws Exception{
     Activity a=Robolectric.buildActivity(Activity.class).setup().get();
     MatchCenter.attach(a);

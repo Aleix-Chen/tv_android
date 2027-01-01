@@ -39,6 +39,13 @@ def main():
             shutil.copyfile(ROOT/'match/generate.py','match/generate.py')
             run('bash',ROOT/'compile.sh')
             with zipfile.ZipFile(engine) as z:z.extractall('engine')
+            manifest=Path('engine/AndroidManifest.xml')
+            data=manifest.read_bytes()
+            old='0.6.0-public'.encode('utf-16le')
+            version='0.6.1-public'.encode('utf-16le')
+            code=bytes.fromhex('080000100d000000')
+            if data.count(old)!=1 or data.count(code)!=1:raise SystemExit('Unexpected manifest version')
+            manifest.write_bytes(data.replace(old,version).replace(code,bytes.fromhex('080000100e000000')))
             for module in modules:run(sys.executable,ROOT/module/'patch.py','engine/smali')
             run('java','-jar',tool,'b','-api','24','-j','4','engine','-o','built.apk')
             with zipfile.ZipFile('built.apk','a',compression=zipfile.ZIP_DEFLATED) as apk:

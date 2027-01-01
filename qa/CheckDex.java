@@ -12,7 +12,7 @@ import org.objectweb.asm.tree.analysis.*;
 
 class CheckDex extends DexFileReader {
     CheckDex(Path p)throws IOException{super(p);}
-    static Set<String> selected=Set.of("DefaultRenderersFactory","PlayerController$attachListeners$1","PlayerView","MediaFilenameParser","AutoMetadataScraper$Batch","MainActivity","AppContainer","TvForNasApplication","TmdbApiClient$Batch$resolve$2",
+    static Set<String> selected=Set.of("MediaLibraryRepository$applyMetadataMatch$2","MediaDetailScreenKt$IdentifyDialog$1$1$1$5$1$2$2$1$1","DefaultRenderersFactory","PlayerController$attachListeners$1","PlayerView","MediaFilenameParser","AutoMetadataScraper$Batch","MainActivity","AppContainer","TvForNasApplication","TmdbApiClient$Batch$resolve$2",
         "SmbNasClient$scanMediaFiles$2","MediaLibraryRepository$scan$1","MediaItemEntity","CharsKt","-Bitmaps","-Collections","Okio",
         "PlayerController","MediaDetailScreenKt$MediaDetailScreen$6","LibraryArtworkKt","InfuseComponentsKt$TvFocusButton$4",
         "OnlineSubtitleDialogKt$OnlineSubtitleDialog$1","PlayerScreenKt$SubtitleControls$1","PlayerScreenKt$PlayerScreen$6$1",
@@ -82,7 +82,7 @@ class CheckDex extends DexFileReader {
                     checked.add(node.name.startsWith("coil/util/_") ? "-" + simple.substring(1) : simple);
                     for(MethodNode m:node.methods){
                         if((m.access & (Opcodes.ACC_ABSTRACT|Opcodes.ACC_NATIVE))!=0)continue;
-                        if(!node.name.startsWith("tv/orson/")&&!m.name.startsWith("invoke")&&!Set.of("initializePlayer","onPlayerError","buildVideoRenderers","setPlayer","<clinit>","metadata","backupMatch","onCreate","access$insert","resolve","saveMetadata","getMetadataSource","getMetadataSourceLabel","HomeScreen","getEpisodeTag","needsTmdb","SpotlightButton","ChoiceRow","LibraryImage","<init>").contains(m.name))continue;
+                        if(!node.name.startsWith("tv/orson/")&&!m.name.startsWith("invoke")&&!Set.of("MediaDetailScreen","create","initializePlayer","onPlayerError","buildVideoRenderers","setPlayer","<clinit>","metadata","backupMatch","onCreate","access$insert","resolve","saveMetadata","getMetadataSource","getMetadataSourceLabel","HomeScreen","getEpisodeTag","needsTmdb","SpotlightButton","ChoiceRow","LibraryImage","<init>").contains(m.name))continue;
                         m.maxStack=256;
                         try{
                             new Analyzer<BasicValue>(new BasicVerifier()).analyze(node.name,m);n++;

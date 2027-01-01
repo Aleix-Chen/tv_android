@@ -45,3 +45,12 @@ anchor='    iput-object p1, p0, L'+media+'ui/PlayerView;->player:L'+media+'commo
 change(media+'ui/PlayerView',anchor,anchor+f'''
     invoke-static {{p0, p1}}, {fix}->text(L{media}ui/PlayerView;L{media}common/Player;)V''')
 change(base+'data/settings/DecoderPriority',json.dumps('FFmpeg 扩展优先'),json.dumps('FFmpeg 优先（花屏时试用）'))
+
+# Install only after the current player has been assigned. Both v0 and v1 are dead.
+anchor='    iput-object p6, p0, L'+player+';->exoPlayer:L'+exo+'ExoPlayer;'
+change(player,anchor,anchor+f'''
+    if-eqz v6, :skip_mkv_watch
+    iget-object v0, p0, L{player};->dataSourceFactory:L{base}data/nas/CompositeNasDataSourceFactory;
+    iget-object v1, p0, L{player};->context:Landroid/content/Context;
+    invoke-virtual {{v6, p6, v0, v1}}, {fix}->watch(L{exo}ExoPlayer;L{media}datasource/DataSource$Factory;Landroid/content/Context;)V
+    :skip_mkv_watch''')

@@ -24,11 +24,20 @@ public final class MkvFix implements MediaCodecSelector {
         factory.setMediaCodecSelector(selector);
         return selector;
     }
+    private volatile boolean sync;
+    private boolean canSwitch,decoderRetried;
+    private MkvStartup startup;
+    // Keep the platform default queue for the first attempt. This factory is
+    // used only by video, and chooses again when Media3 recreates the codec.
     public static MediaCodecAdapter.Factory videoAdapter(MediaCodecSelector selector,MediaCodecAdapter.Factory original){
-        if(selector instanceof MkvFix && Build.VERSION.SDK_INT>=31 &&
-            ("TCL".equalsIgnoreCase(Build.BRAND)||"TCL".equalsIgnoreCase(Build.MANUFACTURER)))
-            return new DefaultMediaCodecAdapterFactory().forceDisableAsynchronous();
-        return original;
+        if(!(selector instanceof MkvFix)||Build.VERSION.SDK_INT<31)return original;
+        MkvFix fix=(MkvFix)selector;
+        fix.canSwitch=true;
+        return config->fix.sync?new DefaultMediaCodecAdapterFactory().forceDisableAsynchronous().createAdapter(config):
+                    original.createAdapter(config);
+    }
+    public void watch(ExoPlayer player,androidx.media3.datasource.DataSource.Factory sources,android.content.Context context){
+        startup=new MkvStartup(this,player,sources,context);
     }
     @Override public List<MediaCodecInfo> getDecoderInfos(String mime,boolean secure,boolean tunnel){
         if(!secure&&!tunnel&&mime!=null&&mime.equals(failedMime))return Collections.emptyList();
@@ -36,26 +45,38 @@ public final class MkvFix implements MediaCodecSelector {
         // Never append ordinary HEVC for every Dolby Vision profile at the MIME-only stage.
         return MediaCodecSelector.DEFAULT.getDecoderInfos(mime,secure,tunnel);
     }
-    /** A fatal video error can occur after codec init (outside Media3's normal fallback).
-     * One retry per player. ExoPlayer.prepare() preserves the current item and position. */
     public boolean recover(ExoPlayer player,PlaybackException failure){
-        if(failedMime!=null||player==null||!(failure instanceof ExoPlaybackException))return false;
+        if(player==null||failure==null||player.isReleased()||startup!=null&&startup.player!=player)return false;
+        if(startup!=null&&startup.readError(failure))return true;
+        if(!(failure instanceof ExoPlaybackException))return false;
         ExoPlaybackException ex=(ExoPlaybackException)failure;
         if(ex.type!=1||ex.errorCode<4001||ex.errorCode>4005||
                 !"MediaCodecVideoRenderer".equals(ex.rendererName))return false;
-        Format f=ex.rendererFormat;
-        if(f==null||f.drmInitData!=null||f.width<=0||f.height<=0||f.width>1920||f.height>1088||
-           f.frameRate>60 || f.colorInfo!=null&&(f.colorInfo.colorTransfer==6||f.colorInfo.colorTransfer==7))return false;
-        String mime=f.sampleMimeType;
-        if(mime==null||!mime.startsWith("video/")||mime.equals("video/dolby-vision"))return false;
-        try {
-            if(!FfmpegLibrary.supportsFormat(mime))return false;
-            boolean ready=false;
+        return retryVideo(player,ex.rendererFormat,false);
+    }
+    private static boolean canDecodeInSoftware(ExoPlayer player,Format f){
+        if(f.width<=0||f.height<=0||f.width>1920||f.height>1088||f.frameRate>60||
+           f.colorInfo!=null&&(f.colorInfo.colorTransfer==6||f.colorInfo.colorTransfer==7))return false;
+        try{
+            if(!FfmpegLibrary.supportsFormat(f.sampleMimeType))return false;
             for(int i=0;i<player.getRendererCount();i++)
-                if("FfmpegVideoRenderer".equals(player.getRenderer(i).getName())){ready=true;break;}
-            if(!ready)return false;
-            failedMime=mime;
-            ((Player)player).prepare();
+                if("FfmpegVideoRenderer".equals(player.getRenderer(i).getName()))return true;
+        }catch(RuntimeException|LinkageError unavailable){return false;}
+        return false;
+    }
+    boolean retryVideo(ExoPlayer player,Format f,boolean stalled){
+        if(decoderRetried||f==null||f.drmInitData!=null||f.sampleMimeType==null||
+           !f.sampleMimeType.startsWith("video/")||"video/dolby-vision".equals(f.sampleMimeType))return false;
+        boolean software=canDecodeInSoftware(player,f);
+        if(!software&&!canSwitch)return false;
+        decoderRetried=true;
+        if(software)failedMime=f.sampleMimeType;
+        else sync=true;
+        try{
+            Player current=player;
+            if(stalled)current.stop();
+            current.prepare();
+            if(startup!=null)startup.report(software?"视频解码异常，正在尝试 FFmpeg":"正在尝试兼容解码队列");
             return true;
         }catch(RuntimeException|LinkageError unavailable){return false;}
     }

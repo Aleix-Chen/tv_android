@@ -1,5 +1,7 @@
 package tv.orson;
 import android.os.Build;
+import android.os.Handler;
+import androidx.media3.exoplayer.source.*;
 import androidx.media3.common.*;
 import androidx.media3.exoplayer.*;
 import androidx.media3.exoplayer.mediacodec.*;
@@ -9,7 +11,30 @@ public class MkvTest {
     static int n;
     static void check(boolean ok){n++;if(!ok)throw new AssertionError("case "+n);}
     static class Video implements ExoPlayer {
-        int attempts;
+        int attempts,stops,reopens,suppressed,state=2;
+        boolean playing=true,released;
+        long buffered;
+        Format format;
+        Listener listener;
+        androidx.media3.common.util.Size surface=new androidx.media3.common.util.Size();
+        public boolean getPlayWhenReady(){return playing;}
+        public int getPlaybackState(){return state;}
+        public int getPlaybackSuppressionReason(){return suppressed;}
+        public long getTotalBufferedDuration(){return buffered;}
+        public boolean isReleased(){return released;}
+        public Format getVideoFormat(){return format;}
+        public androidx.media3.common.util.Size getSurfaceSize(){return surface;}
+        public void stop(){stops++;}
+        public void addListener(Listener l){listener=l;}
+        public void removeListener(Listener l){if(listener==l)listener=null;}
+        public void setMediaSource(MediaSource s,long pos){assert pos==0;reopens++;}
+        public MkvFix start(){
+            item.localConfiguration=new MediaItem.LocalConfiguration();
+            item.localConfiguration.uri=new android.net.Uri("file:///movie.mkv");
+            MkvFix fix=MkvFix.install(new DefaultRenderersFactory(),"movie.mkv");
+            fix.watch(this,new androidx.media3.datasource.DataSource.Factory(){},new android.content.Context());
+            return fix;
+        }
         boolean extension=true;
         MediaItem item=new MediaItem();
         public int getRendererCount(){return extension?2:1;}
@@ -23,7 +48,7 @@ public class MkvTest {
         Format f=ex.rendererFormat=new Format();f.width=1920;f.height=h;
         f.sampleMimeType=mime;return ex;
     }
-    public static void main(String...args) {
+    public static void main(String...args)throws Exception {
         DefaultRenderersFactory factory=new DefaultRenderersFactory();
         for(String uri:new String[]{"smb://1/NAS/1.mkv","smb://1/NAS/2.MkV?x=123","file:///dev/TEST%2emkv#t=2"})
             check(MkvFix.mkv(uri));
@@ -31,11 +56,17 @@ public class MkvTest {
             check(MkvFix.install(factory,uri)==null&&factory.selector==null);
         MkvFix fix=MkvFix.install(factory,"test.mkv");check(fix==factory.selector);
         DefaultMediaCodecAdapterFactory stock=new DefaultMediaCodecAdapterFactory();
-        check(((DefaultMediaCodecAdapterFactory)MkvFix.videoAdapter(fix,stock)).sync);
+        MkvFix q=MkvFix.install(factory,"queue.mkv");
+        MediaCodecAdapter.Factory wrapper=MkvFix.videoAdapter(q,stock);
+        wrapper.createAdapter(null);check(!DefaultMediaCodecAdapterFactory.lastSync);
         check(MkvFix.videoAdapter(MediaCodecSelector.DEFAULT,stock)==stock);
-        Build.VERSION.SDK_INT=29;check(MkvFix.videoAdapter(fix,stock)==stock);
-        Build.VERSION.SDK_INT=34;Build.BRAND=Build.DEVICE=Build.MANUFACTURER="other";
-        check(MkvFix.videoAdapter(fix,stock)==stock);
+        Build.VERSION.SDK_INT=29;check(MkvFix.videoAdapter(q,stock)==stock);
+        Build.VERSION.SDK_INT=34;
+        Video uhd=new Video();
+        check(q.recover(uhd,bad("video/hevc",2160)));
+        wrapper.createAdapter(null);check(DefaultMediaCodecAdapterFactory.lastSync);
+        check(q.getDecoderInfos("video/hevc",false,false).size()==1);
+        check(!q.recover(uhd,bad("video/hevc",2160)));
         Video player=new Video();
         ExoPlaybackException avc=bad("video/avc",1080);
         check(fix.getDecoderInfos("video/avc",false,false).size()==1);
@@ -69,6 +100,38 @@ public class MkvTest {
         player.item.localConfiguration.uri=new android.net.Uri("movie.mp4");
         MkvFix.text(view,player);check(view.subs.embedded);
         MkvFix.text(view,null);check(view.subs.embedded);
+        Video read=new Video();MkvFix source=read.start();
+        Handler.tick();check(read.reopens==1&&read.attempts==1&&read.stops==0);
+        check(DefaultMediaSourceFactory.lastFlags==1);
+        PlaybackException err=new PlaybackException();err.errorCode=2008;
+        check(!source.recover(read,err));Handler.tick();check(read.reopens==1);
+        Video black=new Video();MkvFix startup=black.start();
+        black.state=3;black.format=bad("video/avc",1080).rendererFormat;
+        Handler.tick();check(black.stops==1&&black.attempts==1&&black.reopens==0);
+        check(startup.getDecoderInfos("video/avc",false,false).isEmpty());
+        check(!startup.recover(black,bad("video/avc",1080)));
+        for(int i=0;i<7;i++){
+            Video v=new Video();MkvFix mkv=v.start();
+            switch(i){
+                case 0:v.listener.onRenderedFirstFrame();check(!mkv.recover(v,err));break;
+                case 1:v.playing=false;v.listener.onPlayWhenReadyChanged(false,1);break;
+                case 2:v.released=true;break;
+                case 3:v.suppressed=1;break;
+                case 4:v.state=4;break;
+                case 5:v.state=3;v.format=black.format;v.surface.x=0;break;
+                case 6:v.buffered=1500;break;
+            }
+            Handler.tick();check(v.reopens+v.stops+v.attempts==0);
+        }
+        for(int code:new int[]{2002,2008,3001,2004,2005,6003}){
+            Video v=new Video();MkvFix mkv=v.start();
+            err.errorCode=code;boolean retry=code==2002||code==2008||code==3001;
+            check(mkv.recover(v,err)==retry);check(!mkv.recover(v,err));
+            check(v.reopens==(retry?1:0));v.listener.onRenderedFirstFrame();
+        }
+        Video paused=new Video();paused.start();
+        paused.playing=false;paused.listener.onPlayWhenReadyChanged(false,0);Handler.tick();
+        paused.playing=true;paused.listener.onPlayWhenReadyChanged(true,0);Handler.tick();check(paused.reopens==1);
         System.out.println(n+" MKV codec policy, recovery and subtitle checks passed");
     }
 }

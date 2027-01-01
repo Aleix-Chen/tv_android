@@ -31,6 +31,7 @@ import kotlinx.coroutines.scheduling.DefaultIoScheduler;
 /** TV dialog. No service, polling or network activity on entry. */
 public final class MatchCenter extends Dialog {
     private static WeakReference<Activity> host=new WeakReference<>(null);
+    static Activity currentActivity(){return host.get();}
     public static void attach(Activity activity){host=new WeakReference<>(activity);}
     public static LibraryAction action(List<MediaItemEntity> items, AppSettings settings,
                                        AppContainer repo, Function1 details) {
@@ -203,7 +204,7 @@ public final class MatchCenter extends Dialog {
         spaced(top,button("返回",this::onBackPressed));
         LinearLayout bar=box(true);root.addView(bar,MATCH,dp(53));
         TextView tab=null;
-        for(int i=0;i<4;i++){
+        for(int i=0;i<queue.groups.length;i++){
             int idx=i;
             TextView b=button((group==i?"●  ":"")+MatchQueue.labels[i]+"  "+queue.groups[i].size(),
                     ()->{group=idx;position=0;browse("");});
@@ -218,13 +219,35 @@ public final class MatchCenter extends Dialog {
                 boolean saved=queue.completed.contains(item.getId());
                 title.setTextColor(mark!=null||saved?CYAN:WHITE);
                 String first=mark==null?(saved?"✓ 已保存   ":"")+item.getFileName():"✓ 已选   "+label(mark);
+                if(group==MatchQueue.SHOWS){
+                    List<Long> ids=queue.members.get(item.getId());
+                    int pending=0, chosen=0;
+                    for(Long id:ids){
+                        if(queue.selected.containsKey(id))chosen++;
+                        else if(!queue.completed.contains(id))pending++;
+                    }
+                    title.setText(queue.displayTitle(item)+"   ·   "+ids.size()+" 集");
+                    info.setText("待匹配 "+pending+" 集   ·   已选 "+chosen+" 集   ·   已保存 "+(ids.size()-pending-chosen)+" 集");
+                    return;
+                }
                 title.setText(first);
                 info.setText((queue.tv(item)?"剧集   ":"电影   ")+(mark==null?queue.caption(item):item.getFileName())+
                     (item.getYear()==null?"":"   ·   "+item.getYear())+("NFO".equals(item.getMetadataProvider())?"   ·   本地 NFO":""));
             }
         });
         lv.setOnItemClickListener((v,row,index,id)->{
-            if(!saving){position=index; choose(rows.get(index));}
+            if(saving)return;
+            position=index;
+            MediaItemEntity rowItem=rows.get(index);
+            if(group==MatchQueue.SHOWS){
+                for(Long key:queue.members.get(rowItem.getId())){
+                    if(!queue.completed.contains(key)&&!queue.selected.containsKey(key)){
+                        choose(queue.byId.get(key));return;
+                    }
+                }
+                status.setText("本组已全部选择或保存，可在「待识别」中调整单集");return;
+            }
+            choose(rowItem);
         });
         if(rows.isEmpty()){
             TextView empty=text("此分类暂无影片",18,MUTED);empty.setGravity(Gravity.CENTER);grow(root,empty);tab.requestFocus();
@@ -237,7 +260,7 @@ public final class MatchCenter extends Dialog {
 
     private void choose(MediaItemEntity item){
         editing=item;
-        LinearLayout top=heading(item.getFileName());
+        LinearLayout top=heading(group==MatchQueue.SHOWS?queue.displayTitle(item):item.getFileName());
         if(queue.selected.containsKey(item.getId()))spaced(top,button("取消已选",()->{queue.selected.remove(item.getId());browse("");}));
         spaced(top,button("详情",()->{if(!queue.selected.isEmpty()){status.setText("请先保存或取消已选匹配");return;}
             dismiss();details.invoke(Long.valueOf(item.getId()));}));
@@ -316,7 +339,9 @@ public final class MatchCenter extends Dialog {
                 FolderLookup hint=queue.folders.get(item.getId());
                 String title=hint!=null?hint.title:item.getTitle();
                 aliases=Initials.suggestions(item.getFileName(),item.getYear(),queue.tv(item),title,item.getRelativePath());
-                if(hint!=null&&hint.fromSibling){aliases.remove(title);aliases.add(0,title);}
+                if((hint!=null&&hint.fromSibling)||(queue.members.containsKey(item.getId())&&
+                    queue.members.get(item.getId()).size()>1&&FilmNames.safe(title)&&!MatchQueue.blank(title)&&
+                    title.length()<=100&&!title.matches("[0-9]+")&&(hint==null||hint.choices.length<=1))){aliases.remove(title);aliases.add(0,title);}
                 if(!queue.tv(item)){
                     Initials code=Initials.forName(item.getFileName(),item.getYear(),item.getRelativePath());
                     if(code!=null&&code.titles.length>1){
@@ -357,14 +382,18 @@ public final class MatchCenter extends Dialog {
         lv.setOnItemClickListener((v,row,index,id)->{
             if(editing!=item)return;
             TmdbTitle picked=results.get(index);
+            List<Long> all=queue.whole(item);
+            if(all.isEmpty()){select(item,picked,all);return;}
             List<Long> peers=queue.peers(item);
-            if(peers.isEmpty()){select(item,picked,peers);return;}
-            new AlertDialog.Builder(activity,android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("将「"+picked.getLabel()+"」用于同目录同季的其他剧集？")
-                .setMessage("另有 "+peers.size()+" 集尚未匹配。仅加入待保存列表，保留各集编号和观看进度。")
+            String label=group==MatchQueue.SHOWS||peers.size()!=all.size()?"整剧 ":"选择这 ";
+            AlertDialog.Builder dialog=new AlertDialog.Builder(activity,android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("将「"+picked.getLabel()+"」应用到哪些集？")
+                .setMessage("仅加入待保存列表，跳过已匹配和已选的其他集。保留各集编号和观看进度。")
                 .setNegativeButton("仅本集",(d,w)->select(item,picked,Collections.emptyList()))
-                .setPositiveButton("选择这 "+(peers.size()+1)+" 集",(d,w)->select(item,picked,peers))
-                .show();
+                .setPositiveButton(label+(all.size()+1)+" 集",(d,w)->select(item,picked,all));
+            if(!peers.isEmpty()&&peers.size()<all.size())
+                dialog.setNeutralButton("本季 "+(peers.size()+1)+" 集",(d,w)->select(item,picked,peers));
+            dialog.show();
         });
         lv.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
@@ -501,13 +530,15 @@ public final class MatchCenter extends Dialog {
                 saveNext(new ArrayList<>(queue.selected.keySet()),0,0);
             }).show();
     }
+    private Object[] batch;
+    private TmdbTitle lastShow;
     private void saveNext(List<Long> ids,int index,int done){
         if(!alive())return;
         if(stopRequested && index<ids.size()){
-            saving=false;browse("已停止   ·   保存成功 "+done+" 部，剩余选择已保留");return;
+            batch=null;lastShow=null;saving=false;browse("已停止   ·   保存成功 "+done+" 部，剩余选择已保留");return;
         }
         if(index==ids.size()){
-            saving=false;browse("已保存 "+done+" 部"+(done==ids.size()?"":"   ·   失败的影片仍在已选中，可重试"));return;
+            batch=null;lastShow=null;saving=false;browse("已保存 "+done+" 部"+(done==ids.size()?"":"   ·   失败的影片仍在已选中，可重试"));return;
         }
         Long id=ids.get(index);
         TmdbTitle t=queue.selected.get(id);
@@ -532,8 +563,14 @@ public final class MatchCenter extends Dialog {
         try{
             boolean tv=queue.series.contains(id);
             ManualMetadataCandidate candidate=new ManualMetadataCandidate(t.id,t.getLabel(),"",t.getYear(),tv);
-            Object state=JobKt.withContext(DefaultIoScheduler.INSTANCE,
-                new MediaLibraryRepository$applyMetadataMatch$2(repo,id,token,candidate,null),result);
+            MediaLibraryRepository$applyMetadataMatch$2 task=
+                new MediaLibraryRepository$applyMetadataMatch$2(repo,id,token,candidate,null);
+            if(tv){
+                if(t!=lastShow){lastShow=t;batch=new Object[1];}
+                task.groupBatch=batch;
+                task.pendingOnly=queue.members.containsKey(id);
+            }
+            Object state=JobKt.withContext(DefaultIoScheduler.INSTANCE,task,result);
             if(state!=CoroutineSingletons.COROUTINE_SUSPENDED)result.resumeWith(state);
         }catch(Exception failure){result.resumeWith(false);}
     }

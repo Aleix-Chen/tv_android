@@ -21,7 +21,7 @@ one(root/'kotlin/text/CharsKt.smali',anchor,anchor.split('\n')[0]+'''
     const/4 v3, 0x0
     goto :goto_38''')
 for p in ['ui/screens/SettingsScreenKt','data/subtitle/AssrtSubtitleClient$fetchSubtitleBytes$2','data/metadata/BackupMetadataClient$search$2']:
-    one(app/(p+'.smali'),'0.4.3','0.6.0')
+    one(app/(p+'.smali'),'0.4.3','0.6.1')
 # Keep group 1 = numeric TMDB id, group 2 = IMDb id. Both the filename and
 # the immediate directory parser use the same TAG expression.
 import json,re
@@ -116,3 +116,64 @@ end=text.index('    move-result-object v2',pos)+len('    move-result-object v2')
 one(batch,text[pos:end],text[pos:end]+f"""
     invoke-static {{v1, v2}}, Ltv/orson/SeriesLookup;->localizedBackup({parsed}Ljava/util/List;)Ljava/util/List;
     move-result-object v2""")
+
+# Capture only the episode list that the details screen already observes.
+screen=root/'coil/util/-Collections.smali'
+src=screen.read_text()
+start=src.index('.method public static final MediaDetailScreen(')
+pos=src.index('    invoke-interface/range {v24 .. v24}, Landroidx/compose/runtime/State;->getValue()',start)
+end=src.index('    check-cast v0, Ljava/util/List;',pos)+len('    check-cast v0, Ljava/util/List;')
+assert pos<src.index('.end method',start)
+one(screen,src[start:end],src[start:end]+'''
+    invoke-static {v0}, Ltv/orson/DetailSeries;->observe(Ljava/util/List;)V''')
+package='org/orson/tvplayer/'
+worker='L'+package+'data/local/MediaLibraryRepository$applyMetadataMatch$2;'
+entity='L'+package+'data/local/MediaItemEntity;'
+candidate='L'+package+'data/metadata/ManualMetadataCandidate;'
+scraper='L'+package+'data/metadata/AutoMetadataScraper$Batch;'
+ident='L'+package+'ui/screens/MediaDetailScreenKt$IdentifyDialog$1$1$1$5$1$2$2$1$1;'
+dialog=root/(ident[1:-1]+'.smali')
+src=dialog.read_text()
+start=src.index('    new-instance v1, '+worker)
+end=src.index('\n',src.index('    invoke-static {p1, v1, p0}, Lkotlinx/coroutines/JobKt;->withContext(',start))
+one(dialog,src[start:end],f'''    iget-object p1, p0, {ident}->$item:{entity}
+    invoke-static {{v3, p1, v6, v9, p0}}, Ltv/orson/DetailSeries;->apply(L{package}AppContainer;{entity}Ljava/lang/String;{candidate}Lkotlin/coroutines/Continuation;)Ljava/lang/Object;''')
+
+# One short-lived scraper cache for serial saves. Check the current Room row
+# inside the existing IO worker so another match cannot overwrite a bound ID.
+work=root/(worker[1:-1]+'.smali')
+one(work,'# instance fields','''# instance fields
+.field public groupBatch:[Ljava/lang/Object;
+.field public pendingOnly:Z''')
+init=next(line for line in work.read_text().splitlines() if 'invoke-direct/range {v0 .. v6}' in line)
+one(work,init,init+f'''
+    iget-object v0, p0, {worker}->groupBatch:[Ljava/lang/Object;
+    iput-object v0, p1, {worker}->groupBatch:[Ljava/lang/Object;
+    iget-boolean v0, p0, {worker}->pendingOnly:Z
+    iput-boolean v0, p1, {worker}->pendingOnly:Z''')
+anchor='    new-instance p1, '+scraper
+one(work,anchor,f'''    iget-boolean v1, p0, {worker}->pendingOnly:Z
+    if-eqz v1, :eligible
+    invoke-static {{v3}}, Ltv/orson/MatchQueue;->eligible({entity})Z
+    move-result v1
+    if-nez v1, :eligible
+    sget-object p1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+    return-object p1
+    :eligible
+    iget-object v1, p0, {worker}->groupBatch:[Ljava/lang/Object;
+    if-eqz v1, :new_batch
+    const/4 v5, 0x0
+    aget-object p1, v1, v5
+    check-cast p1, {scraper}
+    if-nez p1, :batch_ready
+    :new_batch
+'''+anchor)
+init=next(line for line in work.read_text().splitlines() if 'invoke-direct {p1, v1, v5}, '+scraper in line)
+one(work,init,init+f'''
+    iget-object v1, p0, {worker}->groupBatch:[Ljava/lang/Object;
+    if-eqz v1, :batch_ready
+    const/4 v5, 0x0
+    aput-object p1, v1, v5
+    :batch_ready''')
+
+one(dialog,json.dumps("更新失败，请尝试其他结果或来源"),json.dumps("未更新资料，如未取消请尝试其他结果或来源"))

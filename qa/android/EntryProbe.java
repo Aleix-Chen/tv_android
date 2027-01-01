@@ -43,7 +43,10 @@ public final class EntryProbe extends Activity {
         for(String cls:Arrays.asList("org.orson.tvplayer.AppContainer","org.orson.tvplayer.data.nas.SmbNasClient",
                 "org.orson.tvplayer.data.local.MediaLibraryRepository$scan$1",
                 "tv.orson.SeriesLookup","tv.orson.Nfo","tv.orson.MatchMemory","tv.orson.MatchCenter",
-                "tv.orson.LocalEvidence","tv.orson.FilmResolver","tv.orson.ContainerTitle")){
+                "tv.orson.DetailSeries","tv.orson.MkvFix","tv.orson.MkvStartup",
+                "org.orson.tvplayer.data.local.MediaLibraryRepository$applyMetadataMatch$2",
+                "org.orson.tvplayer.ui.screens.MediaDetailScreenKt$IdentifyDialog$1$1$1$5$1$2$2$1$1",
+                "org.orson.tvplayer.player.PlayerController","tv.orson.LocalEvidence","tv.orson.FilmResolver","tv.orson.ContainerTitle")){
             Class.forName(cls).getDeclaredMethods();
         }
         Class<?> folder=Class.forName("tv.orson.FolderLookup");
@@ -74,6 +77,24 @@ public final class EntryProbe extends Activity {
         if(!names.contains("流浪地球2"))throw new AssertionError("mixed title "+names);
         Class.forName("org.orson.tvplayer.data.metadata.AutoMetadataScraper$Batch").getDeclaredMethods();
         System.out.println("OK Android parser, directory context, mixed initials and merged episodes");
+        List<Object> episodes=new ArrayList<>();
+        for(int i=1;i<=9;i++){
+            Object entry=create("local.MediaItemEntity",i,"First Love S01E0"+i+".mkv","Volume"+i+"/"+i+".mkv");
+            for(String attr:Arrays.asList("isTvShow","season","episode","seriesKey","title")){
+                Field field=entry.getClass().getDeclaredField(attr);field.setAccessible(true);
+                if(attr.equals("isTvShow"))field.setBoolean(entry,true);
+                else if(attr.equals("seriesKey"))field.set(entry,"title_first love");
+                else if(attr.equals("title"))field.set(entry,"First Love");
+                else field.set(entry,attr.equals("season")?1:i);
+            }
+            episodes.add(entry);
+        }
+        Class<?> type=Class.forName("tv.orson.MatchQueue");
+        Object snapshot=type.getDeclaredConstructor(List.class).newInstance(episodes);
+        List<?>[] tabs=(List<?>[])type.getDeclaredField("groups").get(snapshot);
+        List<?> related=(List<?>)type.getDeclaredMethod("whole",entity.getClass()).invoke(snapshot,episodes.get(4));
+        if(tabs[4].size()!=1||related.size()!=8||related.contains(5L))throw new AssertionError("series");
+        System.out.println("OK 9 episodes from 9 directories, 1 show, selected from episode 5");
         for(String mode:Arrays.asList("empty","movie","series")){
             List<Object> rows=data(mode);
             Class<?> c=Class.forName("tv.orson.MatchQueue");

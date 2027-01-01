@@ -25,9 +25,9 @@ public class MkvReadTest {
             assertTrue(us>=0);assertTrue(size>0);count++;
         }
     }
-    void verify(String path,String mime)throws Exception{
+    void verify(String path,String mime,boolean sequential)throws Exception{
         Map<Integer,Samples> tracks=new HashMap<>();
-        MatroskaExtractor demux=new MatroskaExtractor(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES|MatroskaExtractor.FLAG_EMIT_RAW_SUBTITLE_DATA);
+        MatroskaExtractor demux=new MatroskaExtractor((sequential?MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES:0)|MatroskaExtractor.FLAG_EMIT_RAW_SUBTITLE_DATA);
         demux.init(new ExtractorOutput(){
             public TrackOutput track(int id,int type){return tracks.computeIfAbsent(type,k->new Samples());}
             public void endTracks(){}
@@ -42,6 +42,7 @@ public class MkvReadTest {
                 assertTrue(++steps<160);
                 status=demux.read(in,target);
                 if(status==Extractor.RESULT_SEEK){
+                    assertFalse("Sequential recovery sought to the tail",sequential);
                     file.seek(target.position);
                     in=new DefaultExtractorInput(file::read,target.position,file.length());
                 }
@@ -52,6 +53,8 @@ public class MkvReadTest {
         assertEquals(640,v.fmt.width);assertEquals(360,v.fmt.height);
         assertEquals("application/x-subrip",s.fmt.sampleMimeType);assertEquals(1,s.count);
     }
-    @Test public void avc()throws Exception{verify("libx264.mkv","video/avc");}
-    @Test public void hevc()throws Exception{verify("libx265.mkv","video/hevc");}
+    @Test public void avc()throws Exception{verify("libx264.mkv","video/avc",false);}
+    @Test public void hevc()throws Exception{verify("libx265.mkv","video/hevc",false);}
+    @Test public void sequentialAvc()throws Exception{verify("libx264.mkv","video/avc",true);}
+    @Test public void sequentialHevc()throws Exception{verify("libx265.mkv","video/hevc",true);}
 }

@@ -26,3 +26,6 @@ robo/bin/
 robo/cp/
 robo/stubs/
 robo/TitleIndex.java
+decoded/
+robo/*.mkv
+robo/sample.srt
